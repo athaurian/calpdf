@@ -19,6 +19,7 @@ This is the documentation index. If you want an overview instead, see [the proje
 | [`extract-cover`](commands/extract-cover.md) | Extract the largest embedded image from a page                        |
 | [`export-toc`](commands/export-toc.md)       | Export PDF bookmarks as JSON or an indented tree                      |
 | [`apply-toc`](commands/apply-toc.md)         | Replace PDF bookmarks from a JSON file                                |
+| [`audit-toc`](commands/audit-toc.md)         | Rank PDFs by bookmark coverage and flag sparse ToCs                   |
 | [`optimize`](commands/optimize.md)           | Compress and linearize PDFs with `qpdf`                               |
 | [`restore`](commands/restore.md)             | Revert an in-place edit from its `.bak` file                          |
 

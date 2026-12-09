@@ -36,6 +36,8 @@ nav = [
       { "info" = "commands/info.md" },
       { "export-toc" = "commands/export-toc.md" },
       { "apply-toc" = "commands/apply-toc.md" },
+      { "audit-toc" = "commands/audit-toc.md" },
+      { "ocr" = "commands/ocr.md" },
       { "restore" = "commands/restore.md" },
     ] },
   { "Reference" = [

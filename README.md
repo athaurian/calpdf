@@ -21,6 +21,8 @@ Hi. This is a command-line toolkit for sanitizing PDFs. It's also available as a
 | `extract-cover` | Extract the largest image on a page (defaults to page 1)                     |
 | `export-toc`    | Export the bookmark tree as JSON or a readable terminal tree                 |
 | `apply-toc`     | Replace the PDF bookmark tree from a JSON file                               |
+| `audit-toc`     | Rank PDFs by bookmark coverage and flag sparse ToCs                          |
+| `ocr`           | OCR pages without a text layer and write the text as JSON or plain text     |
 | `optimize`      | Compress streams, linearize, and strip metadata or color profiles via `qpdf` |
 | `restore`       | Restore a PDF from its `.bak` backup and remove the backup                   |
 
