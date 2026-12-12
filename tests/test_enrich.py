@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1646,6 +1647,9 @@ def _patch_pipeline(monkeypatch, page_texts, xml):
     monkeypatch.setattr(
         enrich, "read_spans", lambda path, *args, **kwargs: enrich.parse_span_xml(xml)
     )
+    # Degenerate spans trigger a bbox extraction. Keep the tests hermetic:
+    # poppler may be absent, and the callers that need geometry patch it.
+    monkeypatch.setattr(enrich, "read_bbox_spans", lambda *args, **kwargs: [])
 
 
 def _simple_page_texts() -> list[str]:
@@ -1972,10 +1976,13 @@ def _cli_payload() -> dict:
 def test_cli_help():
     result = runner.invoke(app, ["enrich-toc", "--help"])
     assert result.exit_code == 0
-    assert "--min-confidence" in result.output
-    assert "--only-missing" in result.output
-    assert "--headings-only" in result.output
-    assert "--merge-tolerance" in result.output
+    # Rich styles option names as separate ANSI segments when color is forced,
+    # so match against the plain text.
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--min-confidence" in output
+    assert "--only-missing" in output
+    assert "--headings-only" in output
+    assert "--merge-tolerance" in output
 
 
 def test_cli_forwards_generation_options(monkeypatch, sample_pdf_with_toc: Path):
