@@ -6,11 +6,11 @@ Pass global flags before the subcommand name:
 calpdf [GLOBAL OPTIONS] COMMAND [ARGS]...
 ```
 
-| Option            | Description                                                                                                                                                                                                             |
-| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-q`, `--quiet`   | Suppress status messages and progress output. Warnings, errors, and machine-readable data written to stdout (`info --format json` and `export-toc` without `-o`) are still printed so shell pipelines continue to work. |
-| `--no-color`      | Disable ANSI color formatting in terminal output.                                                                                                                                                                       |
-| `-v`, `--version` | Print the `calpdf` version and exit.                                                                                                                                                                                    |
+| Option            | Description                                                                                                                                                                                                                                                                            |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-q`, `--quiet`   | Suppress status messages and progress output. Warnings and errors are still printed, as is machine-readable JSON written to stdout (such as `info --format json`, `export-toc`, `audit-toc --format json`, `enrich-toc`, `link-refs`, and `ocr`), so shell pipelines continue to work. |
+| `--no-color`      | Disable ANSI color formatting in terminal output.                                                                                                                                                                                                                                      |
+| `-v`, `--version` | Print the `calpdf` version and exit.                                                                                                                                                                                                                                                   |
 
 ## Shell completion
 

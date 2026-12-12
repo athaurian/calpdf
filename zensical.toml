@@ -19,31 +19,33 @@ extra_css = [
 extra_javascript = [
   "javascripts/asciinema-player.min.js",
   "javascripts/asciinema.js",
+  "javascripts/mermaid.min.js",
+  "javascripts/mermaid-init.js",
 ]
 
 nav = [
   { "Home" = "index.md" },
   { "Installation" = "installation.md" },
-  { "Showcase" = "showcase.md" },
   { "Calibre plugin" = "calibre.md" },
   { "Global options" = "global-options.md" },
   { "Commands" = [
       { "replace-cover" = "commands/replace-cover.md" },
       { "dl-cover" = "commands/dl-cover.md" },
-      { "set-cover" = "commands/set-cover.md" },
       { "extract-cover" = "commands/extract-cover.md" },
       { "optimize" = "commands/optimize.md" },
       { "info" = "commands/info.md" },
       { "export-toc" = "commands/export-toc.md" },
       { "apply-toc" = "commands/apply-toc.md" },
       { "audit-toc" = "commands/audit-toc.md" },
+      { "enrich-toc" = "commands/enrich-toc.md" },
+      { "link-refs" = "commands/link-refs.md" },
       { "ocr" = "commands/ocr.md" },
-      { "restore" = "commands/restore.md" },
     ] },
   { "Reference" = [
       { "The ToC JSON format" = "reference/toc-json-format.md" },
       { "Backup behavior" = "reference/backup-behavior.md" },
     ] },
+  { "Glossary" = "glossary.md" },
   { "Development" = "development.md" },
 ]
 
@@ -91,7 +93,7 @@ pymdownx.details = {}
 pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}
 pymdownx.snippets = {}
-pymdownx.superfences = {}
+pymdownx.superfences.custom_fences = [ { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" } ]
 pymdownx.tabbed.alternate_style = true
 
 [project.extra]

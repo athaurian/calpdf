@@ -1,6 +1,6 @@
 # `export-toc`
 
-Exports a PDF's bookmark tree as JSON (for editing and re-applying with [`apply-toc`](apply-toc.md)) or as an indented terminal tree.
+Exports a PDF's [outline](../glossary.md#outline) (bookmark tree) as JSON (for editing and re-applying with [`apply-toc`](apply-toc.md)) or as an indented terminal tree.
 
 ```bash
 # Write editable ToC JSON to a file
@@ -12,19 +12,19 @@ calpdf export-toc book.pdf --format tree
 
 ## Options
 
-| Option                  | Default | Description                                                                       |
-| :---------------------- | :------ | :-------------------------------------------------------------------------------- |
-| `-o`, `--output PATH`   | stdout  | Write JSON output to `PATH`. Ignored with a warning when `--format tree` is used. |
-| `--format [json\|tree]` | `json`  | Output format. Only `json` can be passed back to `apply-toc`.                     |
+| Option                        | Default | Description                                                                       |
+| :---------------------------- | :------ | :-------------------------------------------------------------------------------- |
+| `-o`, `--output PATH`         | stdout  | Write JSON output to `PATH`. Ignored with a warning when `--format tree` is used. |
+| `-f`, `--format [json\|tree]` | `json`  | Output format. `apply-toc` consumes the `json` form.                              |
 
 ## Page numbers and broken bookmarks
 
-- **1-indexed physical pages**: `pageNumber` always refers to the physical page index starting at `1`, regardless of Roman numerals or custom reader page labels (`i`, `ii`, `A-1`). See [ToC JSON format](../reference/toc-json-format.md).
-- **Unlinked bookmarks (`pageNumber: null`)**: If the source PDF has a bookmark with no destination page, `export-toc` preserves it with `"pageNumber": null`. You must replace `null` with an integer page number before running `apply-toc`, which rejects unlinked entries.
+- **1-indexed physical pages:** `pageNumber` always refers to the [physical page](../glossary.md#physical-page) index starting at `1`, regardless of Roman numerals or custom reader [page labels](../glossary.md#page-label) (`i`, `ii`, `A-1`). See [ToC JSON format](../reference/toc-json-format.md).
+- **Unlinked bookmarks (`pageNumber: null`):** If the source PDF has a bookmark with no [destination](../glossary.md#destination) page, `export-toc` preserves it with `"pageNumber": null`. You must replace `null` with an integer page number before running [`apply-toc`](apply-toc.md).
 
-## Adding bookmarks to a PDF that has none
+## PDFs without bookmarks
 
-Exporting from a PDF without bookmarks writes an empty JSON list (`[]`), which you can populate and apply:
+Exporting JSON from a PDF without bookmarks writes an empty list (`[]`), which you can populate and apply:
 
 ```bash
 calpdf export-toc book.pdf -o toc.json

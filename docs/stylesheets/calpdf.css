@@ -82,3 +82,60 @@
   color: var(--md-default-fg-color--light);
   text-align: center;
 }
+
+/* Benchmark figures: inline SVG bars drawn with the site palette. */
+[data-md-color-scheme="default"] {
+  --bench-precision: #005b92;
+  --bench-recall: #725200;
+  --bench-f1: #376200;
+  --bench-muted: #676767;
+  --bench-grid: #d9d9d9;
+  --bench-node: #f2f2f2;
+}
+
+[data-md-color-scheme="slate"] {
+  --bench-precision: #48afff;
+  --bench-recall: #ffd678;
+  --bench-f1: #89c952;
+  --bench-muted: #8a8a8a;
+  --bench-grid: #3a3a3a;
+  --bench-node: #2a2a2a;
+}
+
+.benchmark-figure {
+  margin: 1.8em auto 1.4em;
+  max-width: 520px;
+}
+
+.benchmark-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bench-bar-precision { fill: var(--bench-precision); }
+.bench-bar-recall { fill: var(--bench-recall); }
+.bench-bar-f1 { fill: var(--bench-f1); }
+.bench-grid { stroke: var(--bench-grid); stroke-width: 1; }
+.bench-tick { fill: var(--bench-muted); font-size: 10px; text-anchor: end; }
+.bench-label { fill: var(--bench-muted); font-size: 11px; text-anchor: middle; }
+.bench-title { fill: var(--bench-muted); font-size: 11px; font-weight: 600; }
+.bench-value { fill: var(--bench-muted); font-size: 9.5px; text-anchor: middle; }
+
+.benchmark-caption {
+  margin: 0.4em 0 0;
+  font-size: var(--docs-size-caption, 0.6rem);
+  line-height: 1.4;
+  color: var(--md-default-fg-color--light);
+}
+
+.benchmark-figure svg text {
+  font-family: Geist, sans-serif;
+}
+
+/* Mermaid diagrams: centered in the text column. */
+.md-typeset .mermaid {
+  margin: 1.8em auto;
+  max-width: 520px;
+  text-align: center;
+}

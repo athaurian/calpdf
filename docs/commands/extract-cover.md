@@ -12,17 +12,17 @@ calpdf extract-cover book.pdf --page 2 -o cover.png
 
 ## Limitations
 
-`extract-cover` selects the embedded image with the largest pixel area on the target page. If a cover is drawn entirely with vector paths, text, or tiled image strips rather than a single raster image, `extract-cover` will either find no image or extract only the largest fragment.
+Selection is by pixel area. If a cover is drawn entirely with vector paths, text, or tiled image strips instead of a single raster image, `extract-cover` either finds no image or extracts only the largest fragment.
 
 ## Options
 
-| Option                | Default                 | Description                                                                                                                               |
-| :-------------------- | :---------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| `-o`, `--output PATH` | `BOOK_STEM_cover.<ext>` | Output file path. Unless `--raw` is set, the image is converted to match the `.jpg`/`.jpeg` or `.png` extension of `PATH`.                |
-| `--page INTEGER`      | `1`                     | 1-indexed page number to inspect.                                                                                                         |
-| `--raw`               | Off                     | Write the embedded image stream bytes straight to disk without re-encoding or checking that the file extension matches the stream format. |
+| Option                 | Default                 | Description                                                                                                                                                                                                                                                                                                                   |
+| :--------------------- | :---------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-o`, `--output PATH`  | `BOOK_STEM_cover.<ext>` | Output file path. Unless `--raw` is set, the image is converted to match the `.jpg`/`.jpeg` or `.png` extension of `PATH`.                                                                                                                                                                                                    |
+| `-p`, `--page INTEGER` | `1`                     | 1-indexed [physical page](../glossary.md#physical-page) number to inspect.                                                                                                                                                                                                                                                    |
+| `--raw`                | Off                     | Write the extracted image without transcoding it to the format implied by the extension of `PATH`. The PDF library picks the output format (`.png`, `.jpg`, or `.tiff`), so the extension may not match the contents. Without `-o`, the default name is `<PDF_stem>_cover.jpg`, or `.png` when the image uses Flate encoding. |
 
-## Using the extracted image in Calibre
+## Extracted image in Calibre
 
 If a PDF has a good cover on page 1 that is missing from Calibre's library metadata:
 
