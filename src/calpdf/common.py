@@ -1,8 +1,25 @@
 import shutil
+from collections.abc import Callable, Iterable
+from concurrent.futures import Executor
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TypeVar
 
 from calpdf import output
+
+T = TypeVar("T")
+R = TypeVar("R")
+
+
+def run_ordered(
+    executor: Executor, func: Callable[[T], R], items: Iterable[T]
+) -> list[R]:
+    """Submit *items* to *executor* and return the results in input order.
+
+    Futures complete out of order, but iterating them in submission order
+    keeps the output deterministic.
+    """
+    futures = [executor.submit(func, item) for item in items]
+    return [future.result() for future in futures]
 
 
 class AppError(Exception):
@@ -42,8 +59,8 @@ def normalize_paths(input_path: Path) -> tuple[Path, Path]:
 def ensure_backup(output_file: Path, backup_file: Path) -> Path:
     """Make sure *backup_file* exists, creating it from *output_file* if needed.
 
-    Returns the backup path.  Raises :class:`AppError` when neither file is
-    present or the copy fails.
+    Most callers read the backup as their source. ``apply-toc`` is the exception:
+    it keeps the backup as a recovery copy and always edits the current file.
     """
     if backup_file.is_file():
         _warn_about_stale_backup(output_file, backup_file)

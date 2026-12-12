@@ -1,4 +1,6 @@
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from calpdf.common import (
     ensure_backup,
     message,
     normalize_paths,
+    run_ordered,
     same_path,
     validate_input_file,
     validate_output_dir,
@@ -24,6 +27,16 @@ class TestMessage:
 
     def test_whitespace_only_falls_back(self):
         assert message(ValueError("   ")) == "ValueError"
+
+
+class TestRunOrdered:
+    def test_preserves_input_order_when_futures_finish_out_of_order(self):
+        def work(value: int) -> int:
+            time.sleep((5 - value) * 0.01)
+            return value * 2
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            assert run_ordered(pool, work, [1, 2, 3, 4, 5]) == [2, 4, 6, 8, 10]
 
 
 class TestSamePath:

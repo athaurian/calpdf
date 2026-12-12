@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import statistics
 from enum import Enum
@@ -12,8 +13,14 @@ import pikepdf
 import typer
 
 from calpdf import output
-from calpdf.common import AppError, message, validate_input_file, validate_output_dir
-from calpdf.toc import read_toc
+from calpdf.common import (
+    AppError,
+    message,
+    run_ordered,
+    validate_input_file,
+    validate_output_dir,
+)
+from calpdf.toc import read_toc_from_pdf
 
 
 class AuditFormat(str, Enum):
@@ -22,7 +29,6 @@ class AuditFormat(str, Enum):
 
 
 def _flatten(entries: list[dict[str, Any]], depth: int = 1) -> list[tuple[Any, int]]:
-    """Return (pageNumber, depth) pairs for every ToC entry."""
     flat: list[tuple[Any, int]] = []
     for entry in entries:
         flat.append((entry.get("pageNumber"), depth))
@@ -36,10 +42,9 @@ def collect_audit(input_pdf: Path, min_coverage: float = 0.15) -> dict[str, Any]
 
     with pikepdf.open(input_pdf) as pdf:
         pages = len(pdf.pages)
-    if pages == 0:
-        raise AppError("Input PDF has no pages.")
-
-    entries = read_toc(input_pdf)
+        if pages == 0:
+            raise AppError("Input PDF has no pages.")
+        entries = read_toc_from_pdf(pdf)
     flat = _flatten(entries)
     targets = [page for page, _ in flat if page]
     unique = sorted(set(targets))
@@ -68,8 +73,18 @@ def collect_audit(input_pdf: Path, min_coverage: float = 0.15) -> dict[str, Any]
     }
 
 
+def _audit_safe(
+    item: tuple[Path, float],
+) -> tuple[Path, Optional[dict[str, Any]], Optional[str]]:
+    """Audit one PDF, returning (path, record, error message) instead of raising."""
+    pdf_path, min_coverage = item
+    try:
+        return pdf_path, collect_audit(pdf_path, min_coverage), None
+    except Exception as exc:
+        return pdf_path, None, message(exc)
+
+
 def _collect_paths(paths: list[Path]) -> list[Path]:
-    """Expand files and directories into a sorted, deduplicated PDF list."""
     found: dict[Path, None] = {}
     for path in paths:
         if path.is_dir():
@@ -162,6 +177,12 @@ def main(
         "--all",
         help="List every PDF in text output, not only those below the threshold",
     ),
+    jobs: int = typer.Option(
+        1,
+        "--jobs",
+        "-j",
+        help="Audit this many PDFs in parallel processes.",
+    ),
 ) -> None:
     """Rank PDFs by how well their bookmarks cover the document.
 
@@ -179,15 +200,24 @@ def main(
         if not pdf_paths:
             raise AppError("No PDF files found in the given paths.")
 
+        work = [(pdf_path, min_coverage) for pdf_path in pdf_paths]
+        workers = max(1, jobs)
+        if workers == 1:
+            results = [_audit_safe(item) for item in work]
+        else:
+            with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+                results = run_ordered(pool, _audit_safe, work)
+
         records: list[dict[str, Any]] = []
         errors = 0
-        for pdf_path in pdf_paths:
-            try:
-                records.append(collect_audit(pdf_path, min_coverage))
-            except Exception as exc:
+        for pdf_path, record, error in results:
+            if error is not None:
                 errors += 1
-                output.warning(f"Could not audit '{pdf_path}': {message(exc)}")
-                records.append({"file": str(pdf_path), "error": message(exc)})
+                output.warning(f"Could not audit '{pdf_path}': {error}")
+                records.append({"file": str(pdf_path), "error": error})
+                continue
+            assert record is not None
+            records.append(record)
 
         records.sort(key=lambda r: (r.get("coverage", 2), r["file"]))
         summary = _summary(records, errors, min_coverage)
