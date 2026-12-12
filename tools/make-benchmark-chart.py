@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Generate the benchmark chart in docs/development.md with matplotlib.
+
+The SVG is written inline between the `benchmarks:start` and `benchmarks:end`
+markers. Colors are emitted as CSS variables so the chart follows the site's
+light and dark schemes, and text stays as text (Geist is loaded by the site).
+
+Run with:
+    uv run --with matplotlib --with fonttools --with brotli \
+        tools/make-benchmark-chart.py
+"""
+
+from __future__ import annotations
+
+import re
+import tempfile
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib import font_manager  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+from fontTools.ttLib import TTFont  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+DOC = REPO / "docs" / "development.md"
+FONT = REPO / "docs" / "fonts" / "geist-variable.woff2"
+
+START = "<!-- benchmarks:start -->"
+END = "<!-- benchmarks:end -->"
+
+# Full-corpus numbers only (see the documentation verification ledger).
+TOC = {
+    "Calibre library\n(70 books)": {"precision": 0.953, "recall": 0.440, "f1": 0.602},
+    "ICDAR 2013\n(964 books)": {"precision": 0.483, "recall": 0.385, "f1": 0.429},
+}
+LINKS = {
+    "arXiv\n(100 papers)": {"precision": 0.993, "recall": 0.191},
+    "book audit\n(12 books)": {"precision": 0.979},
+}
+
+# ICDAR 2013 book-structure competition winner (MDCS), title-level F1. Same
+# metric family as ours, but a different title matcher and per-book macro
+# averaging. Its complete-entry F1 (title, depth and page all correct) is
+# 43.61%, quoted in the caption.
+BASELINE = {"value": 0.5959, "label": "ICDAR 2013 winner, title F1"}
+
+# Light-scheme colors, replaced by CSS variables in the output.
+COLORS = {
+    "precision": "#005b92",
+    "recall": "#725200",
+    "f1": "#376200",
+    "muted": "#676767",
+    "grid": "#d9d9d9",
+}
+CSS_TOKENS = {
+    COLORS["precision"]: "var(--bench-precision)",
+    COLORS["recall"]: "var(--bench-recall)",
+    COLORS["f1"]: "var(--bench-f1)",
+    COLORS["muted"]: "var(--bench-muted)",
+    COLORS["grid"]: "var(--bench-grid)",
+}
+
+
+def simplify_styles(svg: str) -> str:
+    """Turn style="a: b; c: d" into SVG presentation attributes (no semicolons)."""
+
+    def replace(match: re.Match[str]) -> str:
+        declarations = []
+        for declaration in match.group(1).split(";"):
+            key, _, value = declaration.partition(":")
+            key = key.strip()
+            value = value.strip()
+            # Geist is set from the stylesheet, and empty declarations are noise.
+            if not key or not value or key == "font-family":
+                continue
+            declarations.append(f'{key}="{value}"')
+        return " ".join(declarations)
+
+    svg = re.sub(r'style="([^"]*)"', replace, svg)
+    return re.sub(r"<style[^>]*>.*?</style>\s*", "", svg, flags=re.S)
+
+
+def load_geist() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "Geist.ttf"
+        font = TTFont(FONT)
+        font.flavor = None
+        font.save(target)
+        font_manager.fontManager.addfont(str(target))
+        return font_manager.FontProperties(fname=str(target)).get_name()
+
+
+def grouped(ax, groups, keys, labels):
+    width = 0.8 / len(keys)
+    for index, key in enumerate(keys):
+        values = [group.get(key, 0.0) for group in groups.values()]
+        positions = [position + index * width for position in range(len(groups))]
+        bars = ax.bar(
+            positions,
+            values,
+            width=width,
+            color=COLORS[key],
+            label=labels[key],
+            edgecolor="none",
+        )
+        for bar, value in zip(bars, values, strict=True):
+            if value <= 0:
+                continue
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                value + 0.015,
+                f"{value * 100:.1f}%",
+                ha="center",
+                va="bottom",
+                fontsize=7.5,
+                color=COLORS["muted"],
+            )
+    centers = [
+        position + (len(keys) - 1) * width / 2 for position in range(len(groups))
+    ]
+    ax.set_xticks(centers)
+    ax.set_xticklabels(list(groups), fontsize=8.5, color=COLORS["muted"])
+
+
+def style(ax):
+    ax.set_ylim(0, 1.08)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_yticklabels(["0%", "25%", "50%", "75%", "100%"], fontsize=7.5)
+    ax.tick_params(axis="y", colors=COLORS["muted"], length=0)
+    ax.tick_params(axis="x", length=0)
+    ax.yaxis.grid(True, color=COLORS["grid"], linewidth=0.7)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(COLORS["grid"])
+
+
+def build(font_family: str) -> str:
+    plt.rcParams.update(
+        {
+            "font.family": font_family,
+            "svg.fonttype": "none",
+            "text.color": COLORS["muted"],
+            "axes.labelcolor": COLORS["muted"],
+            "figure.dpi": 100,
+        }
+    )
+    figure, (left, right) = plt.subplots(
+        1,
+        2,
+        figsize=(5.8, 2.15),
+        gridspec_kw={"width_ratios": [3, 2], "wspace": 0.28},
+    )
+
+    grouped(
+        left,
+        TOC,
+        ["precision", "recall", "f1"],
+        {"precision": "Precision", "recall": "Recall", "f1": "F1"},
+    )
+    left.set_title(
+        "ToC title-level metrics", fontsize=9, color=COLORS["muted"], loc="left"
+    )
+    if BASELINE:
+        left.axhline(
+            BASELINE["value"],
+            color=COLORS["muted"],
+            linewidth=1,
+            linestyle=(0, (4, 3)),
+            zorder=3,
+        )
+        left.text(
+            1.015,
+            BASELINE["value"],
+            f"{BASELINE['value'] * 100:.1f}%",
+            transform=left.get_yaxis_transform(),
+            ha="right",
+            va="bottom",
+            fontsize=7,
+            color=COLORS["muted"],
+            fontstyle="italic",
+        )
+
+    grouped(
+        right,
+        LINKS,
+        ["precision", "recall"],
+        {"precision": "Precision", "recall": "Recall"},
+    )
+    right.set_title("link-refs", fontsize=9, color=COLORS["muted"], loc="left")
+
+    for ax in (left, right):
+        style(ax)
+
+    handles = [
+        Patch(color=COLORS["precision"], label="Precision"),
+        Patch(color=COLORS["recall"], label="Recall"),
+        Patch(color=COLORS["f1"], label="F1"),
+    ]
+    if BASELINE:
+        handles.append(
+            Patch(
+                facecolor="none",
+                edgecolor=COLORS["muted"],
+                linestyle=(0, (4, 3)),
+                label=BASELINE["label"],
+            )
+        )
+    figure.legend(
+        handles=handles,
+        loc="lower center",
+        ncol=4 if BASELINE else 3,
+        frameon=False,
+        fontsize=7.5,
+        bbox_to_anchor=(0.5, -0.02),
+        handlelength=1.6,
+        columnspacing=1.4,
+    )
+    figure.subplots_adjust(left=0.07, right=0.98, top=0.88, bottom=0.28)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "chart.svg"
+        figure.savefig(target, format="svg", transparent=True)
+        svg = target.read_text(encoding="utf-8")
+    plt.close(figure)
+
+    # Inline-ready: drop the XML prologue, doctype, and metadata.
+    svg = re.sub(r"<\?xml[^>]*\?>\s*", "", svg)
+    svg = re.sub(r"<!DOCTYPE[^>]*>\s*", "", svg)
+    svg = re.sub(r"<metadata>.*?</metadata>\s*", "", svg, flags=re.S)
+    svg = re.sub(r"<!--.*?-->\s*", "", svg, flags=re.S)
+    svg = simplify_styles(svg)
+    for hex_color, token in CSS_TOKENS.items():
+        svg = svg.replace(hex_color, token)
+    return svg.strip()
+
+
+def replace_block(document: str, figure: str) -> str:
+    caption = (
+        '<p class="benchmark-caption">Title-level precision, recall, and F1 for '
+        "ToC enrichment on the Calibre library and the full ICDAR 2013 Book "
+        "Structure Extraction set, and "
+        "precision and recall for link-refs on the arXiv sample, and precision "
+        "on the book audit. The dashed line is the ICDAR 2013 competition "
+        "winner's title F1 (59.6%), for context only, since it uses a different "
+        "title matcher and "
+        "per-book macro-averaging. Its complete-entry F1, which also requires "
+        "correct depth and page, is 43.6%. No public baseline exists for "
+        "internal cross-reference link detection, and the nearest published "
+        "work reports on footnotes and figure captions instead.</p>"
+    )
+    block = (
+        f'{START}\n<div class="benchmark-figure">\n{figure}\n{caption}\n</div>\n{END}'
+    )
+    pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
+    if not pattern.search(document):
+        raise SystemExit(f"markers not found in {DOC}")
+    return pattern.sub(lambda _: block, document)
+
+
+def main() -> int:
+    family = load_geist()
+    document = DOC.read_text(encoding="utf-8")
+    DOC.write_text(replace_block(document, build(family)), encoding="utf-8")
+    print(f"chart written into {DOC} using {family}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
