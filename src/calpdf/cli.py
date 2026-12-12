@@ -3,7 +3,18 @@ from typing import Optional
 
 import typer
 
-from calpdf import audit, dlcover, extract, info, ocr, optimize, replace, restore, toc
+from calpdf import (
+    audit,
+    dlcover,
+    enrich,
+    extract,
+    info,
+    ocr,
+    optimize,
+    replace,
+    restore,
+    toc,
+)
 from calpdf.output import configure
 
 # Help text shared by every command that reads or writes a ToC JSON file.
@@ -88,6 +99,7 @@ app.command("extract-cover")(extract.main)
 app.command("info")(info.main)
 app.command("audit-toc")(audit.main)
 app.command("ocr")(ocr.ocr)
+app.command("enrich-toc")(enrich.enrich_toc)
 app.command("export-toc", epilog=TOC_JSON_FORMAT)(toc.export_toc)
 app.command("apply-toc", epilog=TOC_JSON_FORMAT)(toc.apply_toc)
 app.command("restore")(restore.main)
