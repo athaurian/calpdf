@@ -9,6 +9,7 @@ from calpdf import (
     enrich,
     extract,
     info,
+    linkrefs,
     ocr,
     optimize,
     replace,
@@ -35,11 +36,12 @@ rejects null values, so edit or remove those entries before applying the file.""
 # Backup behavior shared by every command that can modify a PDF in place.
 BACKUP_BEHAVIOR = """\
 Commands that modify a PDF in place keep the original file. This applies to
-'replace-cover', 'set-cover', 'apply-toc', and 'optimize' without the
-'--output' option. calpdf copies the original to a file with the same name
-and a '.bak' suffix, such as 'book.pdf.bak'. If a '.bak' file already exists,
-calpdf uses it as the source and does not overwrite it. To restore the
-original, run 'calpdf restore' on the PDF."""
+'replace-cover', 'set-cover', 'apply-toc', 'optimize' without the '--output'
+option, and 'link-refs' with '--in-place'. calpdf copies the original to a
+file with the same name and a '.bak' suffix, such as 'book.pdf.bak'. Most of
+these commands use an existing '.bak' as their source and never overwrite it,
+while 'apply-toc' always edits the current file and keeps '.bak' as a
+recovery copy. To restore the original, run 'calpdf restore' on the PDF."""
 
 app = typer.Typer(
     name="calpdf",
@@ -100,6 +102,7 @@ app.command("info")(info.main)
 app.command("audit-toc")(audit.main)
 app.command("ocr")(ocr.ocr)
 app.command("enrich-toc")(enrich.enrich_toc)
+app.command("link-refs")(linkrefs.link_refs)
 app.command("export-toc", epilog=TOC_JSON_FORMAT)(toc.export_toc)
 app.command("apply-toc", epilog=TOC_JSON_FORMAT)(toc.apply_toc)
 app.command("restore")(restore.main)
