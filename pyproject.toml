@@ -41,6 +41,8 @@ dev = ["pytest", "ruff", "mypy", "zensical==0.1.5"]
 
 [tool.ruff]
 target-version = "py311"
+# context/ contains review documents that quote Python, not project code.
+extend-exclude = ["context"]
 
 [tool.ruff.lint]
 select = [
