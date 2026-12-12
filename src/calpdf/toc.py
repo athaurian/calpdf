@@ -45,24 +45,35 @@ def _page_number_from_array(
         return None
 
 
-def _lookup_named_dest(node, name: str) -> Optional[pikepdf.Object]:
+def _collect_named_dests(node, into: dict[str, Any]) -> None:
+    """Walk a name tree once, keeping the first value for each key."""
     if not isinstance(node, pikepdf.Dictionary):
-        return None
+        return
 
     if "/Names" in node:
         names = node["/Names"]
-        for i in range(0, len(names), 2):
-            key_str = str(names[i]).lstrip("/")
-            if key_str == name.lstrip("/"):
-                return names[i + 1]
+        for index in range(0, len(names) - 1, 2):
+            key = str(names[index]).lstrip("/")
+            into.setdefault(key, names[index + 1])
 
     if "/Kids" in node:
         for kid in node["/Kids"]:
-            result = _lookup_named_dest(kid, name)
-            if result is not None:
-                return result
+            _collect_named_dests(kid, into)
 
-    return None
+
+def _named_dest_maps(pdf: pikepdf.Pdf) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build the modern name-tree map and the legacy /Dests map once."""
+    modern: dict[str, Any] = {}
+    legacy: dict[str, Any] = {}
+    root = pdf.Root
+    if "/Names" in root and "/Dests" in root["/Names"]:
+        _collect_named_dests(root["/Names"]["/Dests"], modern)
+    if "/Dests" in root and isinstance(root["/Dests"], pikepdf.Dictionary):
+        dests = root["/Dests"]
+        for key in dests:
+            text = str(key)
+            legacy.setdefault(text.lstrip("/"), dests[text])
+    return modern, legacy
 
 
 def _resolve_dest_value(dest, page_map: dict[tuple[int, int], int]) -> Optional[int]:
@@ -78,31 +89,31 @@ def _resolve_dest_value(dest, page_map: dict[tuple[int, int], int]) -> Optional[
 
 
 def _resolve_named_destination(
-    name: str, pdf: pikepdf.Pdf, page_map: dict[tuple[int, int], int]
+    name: str,
+    pdf: pikepdf.Pdf,
+    page_map: dict[tuple[int, int], int],
+    maps: Optional[tuple[dict[str, Any], dict[str, Any]]] = None,
 ) -> Optional[int]:
-    root = pdf.Root
+    modern, legacy = maps if maps is not None else _named_dest_maps(pdf)
 
-    if "/Names" in root and "/Dests" in root["/Names"]:
-        found = _lookup_named_dest(root["/Names"]["/Dests"], name)
-        if found is not None:
-            result = _resolve_dest_value(found, page_map)
-            if result is not None:
-                return result
+    found = modern.get(name)
+    if found is not None:
+        result = _resolve_dest_value(found, page_map)
+        if result is not None:
+            return result
 
-    if "/Dests" in root and isinstance(root["/Dests"], pikepdf.Dictionary):
-        dests = root["/Dests"]
-        for key in dests:
-            key_str = str(key)
-            if key_str.lstrip("/") == name:
-                result = _resolve_dest_value(dests[key_str], page_map)
-                if result is not None:
-                    return result
+    found = legacy.get(name)
+    if found is not None:
+        return _resolve_dest_value(found, page_map)
 
     return None
 
 
 def resolve_page_number(
-    item, pdf: pikepdf.Pdf, page_map: dict[tuple[int, int], int]
+    item,
+    pdf: pikepdf.Pdf,
+    page_map: dict[tuple[int, int], int],
+    maps: Optional[tuple[dict[str, Any], dict[str, Any]]] = None,
 ) -> Optional[int]:
     dest = item.destination
     if dest is not None:
@@ -113,7 +124,7 @@ def resolve_page_number(
 
         name = str(dest).lstrip("/")
         if name:
-            return _resolve_named_destination(name, pdf, page_map)
+            return _resolve_named_destination(name, pdf, page_map, maps)
 
     raw = getattr(item, "obj", None)
     if not isinstance(raw, pikepdf.Dictionary):
@@ -137,24 +148,33 @@ def resolve_page_number(
 
     name = str(action_dest).lstrip("/")
     if name:
-        return _resolve_named_destination(name, pdf, page_map)
+        return _resolve_named_destination(name, pdf, page_map, maps)
 
     return None
+
+
+def _extract_outline(
+    items,
+    pdf: pikepdf.Pdf,
+    page_map: dict[tuple[int, int], int],
+    maps: tuple[dict[str, Any], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    result = []
+    for item in items:
+        page_num = resolve_page_number(item, pdf, page_map, maps)
+        entry = {
+            "title": item.title,
+            "pageNumber": page_num,
+            "children": _extract_outline(item.children, pdf, page_map, maps),
+        }
+        result.append(entry)
+    return result
 
 
 def extract_outline(
     items, pdf: pikepdf.Pdf, page_map: dict[tuple[int, int], int]
 ) -> list[dict[str, Any]]:
-    result = []
-    for item in items:
-        page_num = resolve_page_number(item, pdf, page_map)
-        entry = {
-            "title": item.title,
-            "pageNumber": page_num,
-            "children": extract_outline(item.children, pdf, page_map),
-        }
-        result.append(entry)
-    return result
+    return _extract_outline(items, pdf, page_map, _named_dest_maps(pdf))
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +259,6 @@ def build_outline_items(
 
 
 def count_toc_entries(entries: list[dict]) -> int:
-    """Count *entries* and all nested children."""
     total = 0
     for entry in entries:
         total += 1 + count_toc_entries(entry.get("children", []))
@@ -259,13 +278,18 @@ class TocValidationError(AppError):
         self.errors = errors
 
 
+def read_toc_from_pdf(pdf: pikepdf.Pdf) -> list[dict[str, Any]]:
+    """Read the outline of an already open PDF as a list of ToC entries."""
+    page_map = _build_page_map(pdf)
+    with pdf.open_outline() as outline:
+        return extract_outline(outline.root, pdf, page_map)
+
+
 def read_toc(input_pdf: Path) -> list[dict[str, Any]]:
     """Read the PDF outline as a list of ToC entries."""
     validate_input_file(input_pdf, label="Input PDF")
     with pikepdf.open(input_pdf) as pdf:
-        page_map = _build_page_map(pdf)
-        with pdf.open_outline() as outline:
-            return extract_outline(outline.root, pdf, page_map)
+        return read_toc_from_pdf(pdf)
 
 
 def read_toc_file(toc_file: Path) -> Any:
@@ -295,14 +319,21 @@ def write_toc(
         backup_file = None
         in_place = False
 
+    if in_place:
+        assert backup_file is not None  # guaranteed by normalize_paths
+        if not out_file.is_file() and backup_file.is_file():
+            raise AppError(
+                f"Input PDF '{out_file}' not found. A backup exists at "
+                f"'{backup_file}'. Restore it first with "
+                f"`calpdf restore '{out_file}'`."
+            )
     validate_input_file(input_pdf, label="Input PDF")
     validate_output_dir(out_file)
 
-    if in_place:
-        assert backup_file is not None  # guaranteed by normalize_paths
-        source = backup_file if backup_file.is_file() else out_file
-    else:
-        source = input_pdf
+    # Always edit the current file. A leftover .bak is the pristine recovery
+    # copy, never the source, or a second in-place run would discard the
+    # first run's result.
+    source = out_file if in_place else input_pdf
 
     with pikepdf.open(source) as pdf:
         total_pages = len(pdf.pages)
@@ -312,20 +343,19 @@ def write_toc(
         if errors:
             raise TocValidationError(errors)
 
-    if in_place:
-        assert backup_file is not None
-        ensure_backup(out_file, backup_file)
-        source = backup_file
+        if in_place:
+            assert backup_file is not None
+            if not backup_file.is_file():
+                ensure_backup(out_file, backup_file)
 
-    with tempfile.TemporaryDirectory(dir=str(out_file.parent)) as tmp:
-        temp_output = Path(tmp) / out_file.name
-        with pikepdf.open(source) as pdf:
+        with tempfile.TemporaryDirectory(dir=str(out_file.parent)) as tmp:
+            temp_output = Path(tmp) / out_file.name
             with pdf.open_outline() as outline:
                 outline.root.clear()
                 for item in build_outline_items(pdf, entries):
                     outline.root.append(item)
             pdf.save(temp_output)
-        temp_output.replace(out_file)
+            temp_output.replace(out_file)
 
     return count_toc_entries(entries)
 

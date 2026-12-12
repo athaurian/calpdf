@@ -1,4 +1,5 @@
 import json
+import tempfile
 import pikepdf
 import pytest
 from pathlib import Path
@@ -12,6 +13,7 @@ from calpdf.toc import (
     extract_outline,
     read_toc,
     read_toc_file,
+    read_toc_from_pdf,
     validate_toc,
     write_toc,
 )
@@ -109,6 +111,69 @@ class TestExtractOutline:
                 toc = extract_outline(outline.root, pdf, page_map)
         assert toc[0]["title"] == "Jump"
         assert toc[0]["pageNumber"] == 2
+
+
+class TestNamedDestinations:
+    def test_bulk_maps_keep_name_tree_precedence(self, tmp_path: Path):
+        pdf_path = tmp_path / "named.pdf"
+        pdf = pikepdf.Pdf.new()
+        for _ in range(5):
+            pdf.add_blank_page(page_size=(612, 792))
+        modern_tree = pikepdf.Dictionary(
+            {
+                "/Names": pikepdf.Array(
+                    [
+                        pikepdf.String("modern"),
+                        pikepdf.Array([pdf.pages[0].obj, pikepdf.Name("/Fit")]),
+                    ]
+                ),
+                "/Kids": pikepdf.Array(
+                    [
+                        pikepdf.Dictionary(
+                            {
+                                "/Names": pikepdf.Array(
+                                    [
+                                        pikepdf.String("nested"),
+                                        pikepdf.Array(
+                                            [pdf.pages[2].obj, pikepdf.Name("/Fit")]
+                                        ),
+                                    ]
+                                )
+                            }
+                        )
+                    ]
+                ),
+            }
+        )
+        pdf.Root["/Names"] = pikepdf.Dictionary({"/Dests": modern_tree})
+        pdf.Root["/Dests"] = pikepdf.Dictionary(
+            {
+                "/modern": pikepdf.Array([pdf.pages[4].obj, pikepdf.Name("/Fit")]),
+                "/legacy": pikepdf.Array([pdf.pages[3].obj, pikepdf.Name("/Fit")]),
+            }
+        )
+
+        def jump(title: str, name: str) -> pikepdf.OutlineItem:
+            action = pikepdf.Dictionary(
+                {"/S": pikepdf.Name("/GoTo"), "/D": pikepdf.Name(name)}
+            )
+            return pikepdf.OutlineItem(title, action=action)
+
+        with pdf.open_outline() as outline:
+            outline.root.append(jump("Modern", "/modern"))
+            outline.root.append(jump("Nested", "/nested"))
+            outline.root.append(jump("Legacy", "/legacy"))
+        pdf.save(pdf_path)
+        pdf.close()
+
+        toc = read_toc(pdf_path)
+        assert [(entry["title"], entry["pageNumber"]) for entry in toc] == [
+            ("Modern", 1),
+            ("Nested", 3),
+            ("Legacy", 4),
+        ]
+        with pikepdf.open(pdf_path) as pdf:
+            assert read_toc_from_pdf(pdf) == toc
 
 
 class TestBuildOutlineItems:
@@ -259,7 +324,6 @@ class TestApplyTocCLI:
         assert result.exit_code == 1
 
     def test_full_roundtrip(self, sample_pdf_with_toc: Path, tmp_path: Path):
-        """Export ToC, apply it to a fresh PDF, re-export, and compare."""
         result = runner.invoke(app, ["export-toc", str(sample_pdf_with_toc)])
         assert result.exit_code == 0
         original_toc = json.loads(result.stdout)
@@ -311,6 +375,45 @@ class TestLibraryAPI:
         assert count == 3
         assert read_toc(sample_pdf)[0]["title"] == "Intro"
         assert (tmp_path / "sample.pdf.bak").is_file()
+
+    def test_write_toc_in_place_validates_the_current_file(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        write_toc(sample_pdf, [{"title": "First", "pageNumber": 1, "children": []}])
+        backup = tmp_path / "sample.pdf.bak"
+        assert backup.is_file()
+        backup_bytes = backup.read_bytes()
+        # Shrink the current file below the backup's page count. The last
+        # original page exists only in the backup, so it must fail validation
+        # and prove the current file is the source.
+        with pikepdf.open(sample_pdf) as pdf:
+            original_pages = len(pdf.pages)
+            while len(pdf.pages) > 2:
+                pdf.pages.remove(pdf.pages[-1])
+            with tempfile.TemporaryDirectory(dir=str(tmp_path)) as tmp:
+                shrunken = Path(tmp) / "shrunken.pdf"
+                pdf.save(shrunken)
+                shrunken.replace(sample_pdf)
+
+        with pytest.raises(TocValidationError, match="exceeds total pages"):
+            write_toc(
+                sample_pdf,
+                [{"title": "Too far", "pageNumber": original_pages, "children": []}],
+            )
+        assert backup.read_bytes() == backup_bytes
+
+    def test_write_toc_in_place_reports_a_missing_current_file(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        write_toc(sample_pdf, [{"title": "First", "pageNumber": 1, "children": []}])
+        backup = tmp_path / "sample.pdf.bak"
+        assert backup.is_file()
+        sample_pdf.unlink()
+
+        with pytest.raises(AppError, match="A backup exists"):
+            write_toc(sample_pdf, [{"title": "X", "pageNumber": 1, "children": []}])
+        with pytest.raises(AppError, match="A backup exists"):
+            write_toc(backup, [{"title": "X", "pageNumber": 1, "children": []}])
 
     def test_write_toc_rejects_bad_page_without_touching_files(
         self, sample_pdf: Path, tmp_path: Path
