@@ -409,21 +409,29 @@ z
 
 ## Extraction quality (WER/CER)
 
-`scripts/wer.py` measures how close one extraction stage is to another without
-a human transcription. It reports word and character error rates from a
-Levenshtein distance and writes a Markdown table plus an optional JSON report.
+`scripts/wer.py` measures how close one extraction stage is to another. It
+reports word and character error rates from a Levenshtein distance and writes a
+Markdown table plus an optional JSON report.
 
-| Command              | Reference                                   | Hypothesis                | Measurement                                                 |
-| :------------------- | :------------------------------------------ | :------------------------ | :---------------------------------------------------------- |
-| `compare`            | `pdftotext` text layer                      | `calpdf ocr --mode force` | The OCR stage against the existing text layer               |
-| `compare --gold alt` | `calpdf structure` `/Alt` and `/ActualText` | Text layer by default     | Tagged structure text against the text layer                |
-| `icdar`              | Text layer of sampled ICDAR books           | OCR of the same pages     | The OCR stage across a book corpus, plus ToC title recovery |
+| Command              | Reference                                          | Hypothesis                          | Measurement                                                |
+| :------------------- | :------------------------------------------------- | :---------------------------------- | :--------------------------------------------------------- |
+| `compare`            | `pdftotext` text layer                             | `calpdf ocr --mode force`           | Agreement between OCR and the existing text layer          |
+| `compare --render`   | Born-digital text layer                            | OCR of pages rendered by `pdftoppm` | True OCR accuracy when the text layer is reliable          |
+| `compare --gold alt` | `calpdf structure` `/Alt` and `/ActualText`        | Text layer by default               | Cross-notation similarity between LaTeX and plain text     |
+| `icdar`              | Internet Archive text layer of sampled ICDAR books | OCR of the same pages               | Agreement between two OCR engines, plus ToC title recovery |
 
 Run one document:
 
 ```bash
 uv run python scripts/wer.py compare path/to/exam.pdf --pages 1-4 \
     --json /tmp/opencode/exam-wer.json
+```
+
+Run the true-gold path on a born-digital PDF:
+
+```bash
+uv run python scripts/wer.py compare path/to/build/paper.pdf --render \
+    --pages 1-3 --json /tmp/opencode/paper-render-wer.json
 ```
 
 Run the ICDAR sample:
@@ -434,13 +442,65 @@ systemd-run --user --scope -p CPUQuota=$(( $(nproc) * 75 ))% \
     --json /tmp/opencode/icdar-wer.json
 ```
 
-The defaults apply NFKC and whitespace collapse. Add `--lower`,
-`--strip-punctuation`, `--dehyphenate`, or `--strip-latex` to change the
-normalization. The `normalization` field in the JSON records what was applied.
+### Measurement kinds
 
-The numbers measure agreement between two extractors, not absolute accuracy.
-The text layer is itself an extractor output, math is unreliable on both
-sides, and `/Alt` text is LaTeX while the hypothesis is plain text. The ICDAR
-ToC ground truth contains only the table of contents, so its title WER
-measures title recovery, not full text. Pages without reference text are
-skipped and counted.
+Every report names the kind of number it contains.
+
+| Kind           | Meaning                                                     |
+| :------------- | :---------------------------------------------------------- |
+| agreement      | Two extractors are compared and neither is ground truth.    |
+| accuracy       | OCR is compared with a reliable born-digital text layer.    |
+| cross-notation | LaTeX `/Alt` text is compared with a plain-text extraction. |
+
+- `compare` and `icdar` score OCR against a text layer that is itself
+  extractor output. The ICDAR text layer is Internet Archive OCR (its producer
+  is "Recoded by LuraDocument PDF"), so the full-text numbers are OCR-vs-OCR
+  **agreement**. A lower number means the two engines agree more, not that
+  either is closer to the printed page.
+- `compare --render` renders the selected pages to images with `pdftoppm`,
+  rebuilds an image-only PDF, and OCRs that, so the recognizer sees exactly a
+  rasterized page. Against a born-digital text layer (LaTeX, Word, or a
+  publisher PDF) this is true OCR error. It is not a scan simulation. Because
+  it skips scanner noise, skew, and paper texture, real scans remain harder.
+  When the producer metadata looks OCR generated, the report warns and
+  downgrades the measurement to agreement.
+- `compare --gold alt` compares LaTeX `/Alt` text with a plain-text
+  extraction. Differences include notation that no extractor got wrong, so it
+  is a notation check, not an accuracy number.
+- The ICDAR ToC title metric compares recovered titles with the ideal ToC
+  entries. It is a title-recovery bound, not full-text WER, because the ground
+  truth contains only ToC entries.
+
+### Comparability
+
+- Dehyphenation is on by default (`--no-dehyphenate` disables it), because both
+  text layers and OCR break words at line ends.
+- The harness strips repeated running headers and footers by default with a
+  repeated-edge-line heuristic. Only the first and last two lines of a page
+  are candidates. Digits and roman numerals are normalized so page numbers
+  match, and a line is removed when it occurs at the edge of at least three
+  pages and at least half of the pages. `--keep-running-lines` disables it.
+- Reference and hypothesis lines are aligned monotonically in reading order,
+  so each error is attributed to the line that caused it.
+- Each page is split into a prose bucket and a math-heavy bucket. A line is
+  math-heavy when at least 20 percent of its non-space characters are math
+  symbols (`MATH_DENSITY_THRESHOLD`). WER and CER are reported for both
+  buckets next to the page totals.
+- The JSON report records the full normalization set, the bucket threshold,
+  and the running lines that were removed.
+
+### Measurement limits
+
+- Reading order after alignment is approximate. The Levenshtein distance
+  hides swapped blocks that contain the same tokens.
+- Layout structure (tables, columns, and figure captions) is flattened into
+  one token stream per page.
+- Math is unreliable on both sides. OCR flattens notation, and a text layer
+  may encode formulas as embedded fonts or garbage.
+- Bucket rates are separate measurements. Splitting a page into buckets
+  changes the alignment context, so prose and math rates do not add up to the
+  page rate.
+- `icdar` scores only the sampled pages (three interior pages per book by
+  default), so it is not a whole-book number.
+- Two OCR engines that agree can both be wrong. Only `--render` against a
+  born-digital layer measures one engine against text no OCR produced.
