@@ -63,6 +63,7 @@ tool the command requires is installed, so check `externalTools` as well.
     "info",
     "layout",
     "link-refs",
+    "math-ocr",
     "merge-pages",
     "ocr",
     "optimize",

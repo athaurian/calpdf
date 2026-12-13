@@ -31,6 +31,15 @@ dependencies = [
 [project.scripts]
 calpdf = "calpdf.cli:run"
 
+[project.optional-dependencies]
+# Math OCR. Install on CPU with `uv tool install --torch-backend cpu 'calpdf[math]'`
+# so torch does not pull the CUDA stack. texify 0.2.1 requires transformers
+# 4.44.2, so keep the pin.
+math = [
+    "texify==0.2.1",
+    "transformers==4.44.2",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -87,5 +96,5 @@ warn_unused_ignores = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["pikepdf", "PIL", "PIL.*", "requests"]
+module = ["pikepdf", "PIL", "PIL.*", "requests", "texify", "texify.*"]
 ignore_missing_imports = true

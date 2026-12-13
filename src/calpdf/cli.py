@@ -14,6 +14,7 @@ from calpdf import (
     info,
     layout,
     linkrefs,
+    math_ocr,
     ocr,
     optimize,
     pages,
@@ -116,6 +117,7 @@ app.command("extract-cover")(extract.main)
 app.command("info")(info.main)
 app.command("audit-toc")(audit.main)
 app.command("ocr")(ocr.ocr)
+app.command("math-ocr")(math_ocr.math_ocr)
 app.command("enrich-toc")(enrich.enrich_toc)
 app.command("link-refs")(linkrefs.link_refs)
 app.command("export-toc", epilog=TOC_JSON_FORMAT)(toc.export_toc)

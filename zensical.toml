@@ -40,6 +40,7 @@ nav = [
       { "enrich-toc" = "commands/enrich-toc.md" },
       { "link-refs" = "commands/link-refs.md" },
       { "ocr" = "commands/ocr.md" },
+      { "math-ocr" = "commands/math-ocr.md" },
       { "search" = "commands/search.md" },
       { "layout" = "commands/layout.md" },
       { "structure" = "commands/structure.md" },
