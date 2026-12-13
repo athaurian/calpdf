@@ -1,8 +1,8 @@
 # `capabilities`
 
-Reports the machine-readable contract that front ends such as the OpenCode
-pdf-tools plugin use to discover what this `calpdf` build can do. It prints one
-JSON object and never reads or writes a PDF.
+Reports the machine-readable contract that front ends use to discover what this
+`calpdf` build can do. It prints one JSON object and never reads or writes a
+PDF.
 
 ```bash
 calpdf capabilities --format json
