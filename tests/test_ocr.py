@@ -197,9 +197,7 @@ def _add_image_region(
         f"q {width} 0 0 {height} {x} {y} cm /Im0 Do Q".encode()
     )
     existing = page.obj.get("/Contents")
-    page.obj["/Contents"] = pdf.make_indirect(
-        pikepdf.Array([existing, image_content])
-    )
+    page.obj["/Contents"] = pdf.make_indirect(pikepdf.Array([existing, image_content]))
 
 
 def _mixed_pdf(tmp_path: Path) -> Path:

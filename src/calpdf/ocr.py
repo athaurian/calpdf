@@ -435,9 +435,7 @@ def _matrix_product(
     )
 
 
-def _apply_matrix(
-    matrix: tuple[float, ...], x: float, y: float
-) -> tuple[float, float]:
+def _apply_matrix(matrix: tuple[float, ...], x: float, y: float) -> tuple[float, float]:
     a, b, c, d, e, f = matrix
     return (a * x + c * y + e, b * x + d * y + f)
 
@@ -470,16 +468,16 @@ def _image_boxes(page: pikepdf.Page) -> list[tuple[float, float, float, float]]:
                 ctm = _matrix_product(matrix, ctm)
             elif operator == "Do" and operands:
                 name = str(operands[0])
-                xobjects = resources.get(pikepdf.Name("/XObject"), {}) if resources else {}
+                xobjects = (
+                    resources.get(pikepdf.Name("/XObject"), {}) if resources else {}
+                )
                 xobject = xobjects.get(name)
                 if not isinstance(xobject, pikepdf.Stream):
                     continue
                 subtype = xobject.get("/Subtype")
                 if subtype == pikepdf.Name("/Image"):
                     corners = [
-                        _apply_matrix(ctm, x, y)
-                        for x in (0.0, 1.0)
-                        for y in (0.0, 1.0)
+                        _apply_matrix(ctm, x, y) for x in (0.0, 1.0) for y in (0.0, 1.0)
                     ]
                     xs = [point[0] for point in corners]
                     ys = [point[1] for point in corners]
@@ -537,6 +535,8 @@ def _embedded_image_text(
                 )
                 continue
             box_array = page.obj.get("/CropBox") or page.obj.get("/MediaBox")
+            if box_array is None:
+                continue
             x0, y0, x1, y1 = (float(value) for value in box_array)
             page_area = max((x1 - x0) * (y1 - y0), 1.0)
             index = 0
@@ -582,9 +582,7 @@ def _embedded_image_text(
                         f"{page_number} image {index}."
                     )
                     continue
-                ocr = _run_command(
-                    [tesseract_bin, str(png), "stdout", "-l", lang]
-                )
+                ocr = _run_command([tesseract_bin, str(png), "stdout", "-l", lang])
                 if ocr.returncode != 0:
                     warnings.append(
                         f"Embedded-image OCR failed on page "
@@ -731,9 +729,7 @@ def collect_ocr(
     if timeout < 0:
         raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
     if min_text_chars < 0:
-        raise CalpdfError(
-            "--min-text-chars must not be negative.", ErrorCode.ARGUMENT
-        )
+        raise CalpdfError("--min-text-chars must not be negative.", ErrorCode.ARGUMENT)
     if force:
         mode = OcrMode.force.value
     if mode not in {item.value for item in OcrMode}:
@@ -879,9 +875,7 @@ def collect_ocr(
                 invalidate_signatures=invalidate_signatures,
                 timeout=timeout,
             )
-            refined_result = _run_command(
-                refined_cmd, timeout if timeout > 0 else None
-            )
+            refined_result = _run_command(refined_cmd, timeout if timeout > 0 else None)
             _raise_for_ocrmypdf(refined_result)
             if refined.is_file():
                 temp_pdf = refined
@@ -972,9 +966,7 @@ def collect_ocr(
     }
     if ocr_images:
         report["imageText"] = image_text
-        report["imageOcrPages"] = sorted(
-            {entry["page"] for entry in image_text}
-        )
+        report["imageOcrPages"] = sorted({entry["page"] for entry in image_text})
     return report
 
 
