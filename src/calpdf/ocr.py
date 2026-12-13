@@ -676,19 +676,24 @@ def _page_source(
     """Classify one page as ``text``, ``ocr`` or ``ocr-empty``.
 
     Pages outside the requested range are never OCRed. Force mode rasterizes
-    every selected page. In skip and redo mode the before and after text
-    decide: changed text means OCR ran, unchanged non-empty text means the
-    existing layer was kept.
+    every selected page. Redo mode always reports the selected pages as OCRed,
+    because it re-processes them even when the text is unchanged. In skip mode
+    the before and after text decide: changed text means OCR ran, unchanged
+    non-empty text means the existing layer was kept.
     """
     if page not in selected:
         return _SOURCE_TEXT
     if mode == OcrMode.force.value:
         return _SOURCE_OCR if after.strip() else _SOURCE_OCR_EMPTY
+    if mode == OcrMode.redo.value:
+        # Redo re-processes every selected page, even when the new text is
+        # identical to the layer it replaced.
+        return _SOURCE_OCR if after.strip() else _SOURCE_OCR_EMPTY
     if after.strip() and after != before:
         return _SOURCE_OCR
     if after.strip():
         return _SOURCE_TEXT
-    if mode == OcrMode.redo.value or not before.strip():
+    if not before.strip():
         return _SOURCE_OCR_EMPTY
     return _SOURCE_TEXT
 

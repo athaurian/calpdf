@@ -701,3 +701,12 @@ def test_cli_rejects_pdf_output_and_in_place(sample_pdf_with_toc: Path, tmp_path
     )
     assert result.exit_code == 1
     assert "not both" in result.output
+
+
+def test_page_source_marks_redo_pages_as_ocr():
+    selected = {1}
+    # Redo re-processes the page even when the text is unchanged.
+    assert ocr._page_source(1, selected, "redo", "same", "same") == "ocr"
+    assert ocr._page_source(1, selected, "redo", "", "") == "ocr-empty"
+    assert ocr._page_source(1, selected, "skip", "same", "same") == "text"
+    assert ocr._page_source(2, selected, "redo", "same", "same") == "text"
