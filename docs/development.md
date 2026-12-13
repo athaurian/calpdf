@@ -406,3 +406,41 @@ z
 <p class="benchmark-caption">Title-level precision, recall, and F1 for ToC enrichment on the Calibre library and the full ICDAR 2013 Book Structure Extraction set, and precision and recall for link-refs on the arXiv sample, and precision on the book audit. The dashed line is the ICDAR 2013 competition winner's title F1 (59.6%), for context only, since it uses a different title matcher and per-book macro-averaging. Its complete-entry F1, which also requires correct depth and page, is 43.6%. No public baseline exists for internal cross-reference link detection, and the nearest published work reports on footnotes and figure captions instead.</p>
 </div>
 <!-- benchmarks:end -->
+
+## Extraction quality (WER/CER)
+
+`scripts/wer.py` measures how close one extraction stage is to another without
+a human transcription. It reports word and character error rates from a
+Levenshtein distance and writes a Markdown table plus an optional JSON report.
+
+| Command              | Reference                                   | Hypothesis                | Measurement                                                 |
+| :------------------- | :------------------------------------------ | :------------------------ | :---------------------------------------------------------- |
+| `compare`            | `pdftotext` text layer                      | `calpdf ocr --mode force` | The OCR stage against the existing text layer               |
+| `compare --gold alt` | `calpdf structure` `/Alt` and `/ActualText` | Text layer by default     | Tagged structure text against the text layer                |
+| `icdar`              | Text layer of sampled ICDAR books           | OCR of the same pages     | The OCR stage across a book corpus, plus ToC title recovery |
+
+Run one document:
+
+```bash
+uv run python scripts/wer.py compare path/to/exam.pdf --pages 1-4 \
+    --json /tmp/opencode/exam-wer.json
+```
+
+Run the ICDAR sample:
+
+```bash
+systemd-run --user --scope -p CPUQuota=$(( $(nproc) * 75 ))% \
+    uv run python scripts/wer.py icdar --sample 40 --pages-per-book 3 \
+    --json /tmp/opencode/icdar-wer.json
+```
+
+The defaults apply NFKC and whitespace collapse. Add `--lower`,
+`--strip-punctuation`, `--dehyphenate`, or `--strip-latex` to change the
+normalization. The `normalization` field in the JSON records what was applied.
+
+The numbers measure agreement between two extractors, not absolute accuracy.
+The text layer is itself an extractor output, math is unreliable on both
+sides, and `/Alt` text is LaTeX while the hypothesis is plain text. The ICDAR
+ToC ground truth contains only the table of contents, so its title WER
+measures title recovery, not full text. Pages without reference text are
+skipped and counted.
