@@ -112,7 +112,7 @@ def load_image_rgb(image_path: Path) -> Image.Image:
                     f"Unsupported image format '{fmt or 'unknown'}'. "
                     "Only PNG and JPEG are supported."
                 )
-            img = ImageOps.exif_transpose(opened)
+            img = ImageOps.exif_transpose(opened) or opened
 
             has_alpha = "A" in img.getbands() or "transparency" in img.info
             if has_alpha:
