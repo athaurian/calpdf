@@ -703,6 +703,134 @@ def test_cli_rejects_pdf_output_and_in_place(sample_pdf_with_toc: Path, tmp_path
     assert "not both" in result.output
 
 
+# ---------------------------------------------------------------------------
+# Region OCR
+# ---------------------------------------------------------------------------
+
+
+def test_parse_bbox_accepts_four_numbers():
+    assert ocr._parse_bbox("10, 20.5, 30, 40") == (10.0, 20.5, 30.0, 40.0)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1,2,3",
+        "a,b,c,d",
+        "0,0,0,10",
+        "0,0,10,-1",
+        "-1,0,10,10",
+        "nan,0,10,10",
+        "0,0,inf,10",
+    ],
+)
+def test_parse_bbox_rejects_invalid(value):
+    with pytest.raises(CalpdfError) as excinfo:
+        ocr._parse_bbox(value)
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+def test_collect_ocr_region_requires_one_page(sample_pdf_with_toc: Path):
+    with pytest.raises(CalpdfError, match="exactly one page") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, bbox="10,10,100,50")
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+    with pytest.raises(CalpdfError, match="exactly one page"):
+        ocr.collect_ocr(sample_pdf_with_toc, pages="1-2", bbox="10,10,100,50")
+
+
+@pytest.mark.parametrize("target", ["pdf_output", "in_place"])
+def test_collect_ocr_region_refuses_write_targets(
+    sample_pdf_with_toc: Path, tmp_path: Path, target: str
+):
+    options = (
+        {"pdf_output": tmp_path / "out.pdf"}
+        if target == "pdf_output"
+        else {"in_place": True}
+    )
+    with pytest.raises(CalpdfError, match="text-only") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, pages="1", bbox="10,10,100,50", **options)
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+def test_collect_ocr_region_rejects_bbox_outside_the_page(sample_pdf_with_toc: Path):
+    with pytest.raises(CalpdfError, match="does not intersect") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, pages="1", bbox="700,10,10,10")
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+@requires_ocr
+def test_region_ocr_reads_one_page(tmp_path: Path):
+    path = _text_pdf(tmp_path, text="Region OCR text", pages=2)
+    result = ocr.collect_ocr(path, pages="1", bbox="60,50,400,100", dpi=150, jobs=1)
+    assert set(result) >= CONTRACT_KEYS | {"bbox"}
+    assert result["schemaVersion"] == 1
+    assert result["backend"] == "tesseract"
+    assert result["backendVersion"]
+    assert len(result["pageText"]) == result["pages"]
+    assert result["mode"] == "region"
+    assert result["bbox"] == [60.0, 50.0, 400.0, 100.0]
+    assert result["ocrPages"] == [1]
+    assert result["skippedPages"] == [2]
+    assert "region" in result["pageText"][0]["text"].lower()
+    assert result["pageText"][1]["text"] == ""
+    assert result["output"] is None
+
+
+@requires_ocr
+def test_region_ocr_clamps_to_the_page(tmp_path: Path):
+    path = _text_pdf(tmp_path, text="Clamped region text")
+    result = ocr.collect_ocr(path, pages="1", bbox="60,50,1000,1000", dpi=150, jobs=1)
+    assert result["bbox"] == [60.0, 50.0, 1000.0, 1000.0]
+    assert any("clamped" in warning for warning in result["warnings"])
+
+
+def test_cli_region_passes_bbox(monkeypatch, sample_pdf_with_toc: Path):
+    captured: dict = {}
+
+    def fake_collect(input_pdf, **kwargs):
+        captured.update(kwargs)
+        return _payload(
+            mode="region",
+            bbox=[1, 2, 3, 4],
+            ocrPages=[1],
+            skippedPages=[2, 3, 4, 5],
+        )
+
+    monkeypatch.setattr(ocr, "collect_ocr", fake_collect)
+    result = runner.invoke(
+        app,
+        [
+            "ocr",
+            str(sample_pdf_with_toc),
+            "--pages",
+            "1",
+            "--bbox",
+            "1,2,3,4",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert captured["bbox"] == "1,2,3,4"
+    assert json.loads(result.output)["bbox"] == [1, 2, 3, 4]
+
+
+def test_cli_region_refuses_pdf_output(sample_pdf_with_toc: Path, tmp_path: Path):
+    result = runner.invoke(
+        app,
+        [
+            "ocr",
+            str(sample_pdf_with_toc),
+            "--pages",
+            "1",
+            "--bbox",
+            "1,2,3,4",
+            "--pdf-output",
+            str(tmp_path / "out.pdf"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "text-only" in result.output
+
+
 def test_page_source_marks_redo_pages_as_ocr():
     selected = {1}
     # Redo re-processes the page even when the text is unchanged.

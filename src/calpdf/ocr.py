@@ -12,6 +12,7 @@ atomically at the target, and an in-place write keeps the original as ``.bak``.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import signal
@@ -607,6 +608,183 @@ def _embedded_image_text(
 
 
 # ---------------------------------------------------------------------------
+# Region OCR
+# ---------------------------------------------------------------------------
+
+
+def _parse_bbox(text: str) -> tuple[float, float, float, float]:
+    """Parse ``x,y,width,height`` in PDF points with a top-left origin."""
+    parts = [part.strip() for part in text.split(",")]
+    if len(parts) != 4:
+        raise CalpdfError(
+            "--bbox must be four comma-separated numbers: x,y,width,height.",
+            ErrorCode.ARGUMENT,
+        )
+    try:
+        x, y, width, height = (float(part) for part in parts)
+    except ValueError as exc:
+        raise CalpdfError(
+            f"Invalid --bbox value '{text}'.", ErrorCode.ARGUMENT
+        ) from exc
+    if not all(math.isfinite(value) for value in (x, y, width, height)):
+        raise CalpdfError("--bbox values must be finite numbers.", ErrorCode.ARGUMENT)
+    if x < 0 or y < 0:
+        raise CalpdfError("--bbox x and y must not be negative.", ErrorCode.ARGUMENT)
+    if width <= 0 or height <= 0:
+        raise CalpdfError(
+            "--bbox must have a positive width and height.", ErrorCode.ARGUMENT
+        )
+    return x, y, width, height
+
+
+def _page_box(page: pikepdf.Page) -> tuple[float, float, float, float]:
+    """Return the CropBox (or MediaBox) of *page* as a normalized rectangle."""
+    box = page.obj.get("/CropBox") or page.obj.get("/MediaBox")
+    if box is None or len(box) < 4:
+        return (0.0, 0.0, 612.0, 792.0)
+    x0, y0, x1, y1 = (float(box[index]) for index in range(4))
+    return (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+
+
+def _collect_region_ocr(
+    input_pdf: Path,
+    pdf: pikepdf.Pdf,
+    page_number: int,
+    page_count: int,
+    bbox: tuple[float, float, float, float],
+    dpi: int,
+    lang: str,
+    timeout: int,
+) -> dict[str, Any]:
+    """OCR one region of one page and return the per-page report.
+
+    The region is given in PDF points from the top-left corner of the
+    displayed page. It is rendered with pdftoppm and recognized with
+    Tesseract, the same pair used for embedded-image OCR.
+    """
+    tesseract_bin = _require_tool(
+        "tesseract", "Install Tesseract with the language data you need."
+    )
+    pdftoppm_bin = _require_tool("pdftoppm", "Install Poppler for page rendering.")
+    _check_language(lang, tesseract_bin)
+
+    page = pdf.pages[page_number - 1]
+    x0, y0, x1, y1 = _page_box(page)
+    page_width = x1 - x0
+    page_height = y1 - y0
+    rotation = int(page.obj.get("/Rotate", 0)) % 360
+    if rotation in (90, 270):
+        page_width, page_height = page_height, page_width
+    if page_width <= 0 or page_height <= 0:
+        raise CalpdfError(
+            f"Page {page_number} has no usable page box.", ErrorCode.INVALID_PDF
+        )
+
+    x, y, width, height = bbox
+    if x >= page_width or y >= page_height:
+        raise CalpdfError(
+            f"--bbox {x:g},{y:g},{width:g},{height:g} does not intersect "
+            f"page {page_number} ({page_width:g}x{page_height:g} points).",
+            ErrorCode.ARGUMENT,
+        )
+    warnings: list[str] = []
+    clipped_width = min(width, page_width - x)
+    clipped_height = min(height, page_height - y)
+    if (clipped_width, clipped_height) != (width, height):
+        warnings.append(
+            f"--bbox was clamped to page {page_number}: "
+            f"{clipped_width:g}x{clipped_height:g} points were OCRed."
+        )
+
+    scale = dpi / 72.0
+    limit = timeout if timeout > 0 else None
+    with tempfile.TemporaryDirectory(prefix="calpdf-region-ocr-") as tmp:
+        prefix = Path(tmp) / f"p{page_number:05d}-region"
+        render = _run_command(
+            [
+                pdftoppm_bin,
+                "-png",
+                "-r",
+                str(dpi),
+                "-cropbox",
+                "-f",
+                str(page_number),
+                "-l",
+                str(page_number),
+                "-x",
+                str(max(0, int(round(x * scale)))),
+                "-y",
+                str(max(0, int(round(y * scale)))),
+                "-W",
+                str(max(1, int(round(clipped_width * scale)))),
+                "-H",
+                str(max(1, int(round(clipped_height * scale)))),
+                "-singlefile",
+                str(input_pdf),
+                str(prefix),
+            ],
+            limit,
+        )
+        png = prefix.with_suffix(".png")
+        if render.returncode != 0 or not png.is_file():
+            raise CalpdfError(
+                _failure_message(
+                    "pdftoppm", render.returncode, _stderr_tail(render.stderr)
+                ),
+                ErrorCode.TOOL_FAILED,
+                {"tool": "pdftoppm", "exitCode": render.returncode},
+            )
+        recognized = _run_command(
+            [tesseract_bin, str(png), "stdout", "-l", lang], limit
+        )
+        if recognized.returncode != 0:
+            raise CalpdfError(
+                _failure_message(
+                    "tesseract",
+                    recognized.returncode,
+                    _stderr_tail(recognized.stderr),
+                ),
+                ErrorCode.TOOL_FAILED,
+                {"tool": "tesseract", "exitCode": recognized.returncode},
+            )
+        text = recognized.stdout.strip()
+
+    if not text:
+        warnings.append(
+            "Region OCR produced no text. Check the bbox, the dpi, and the language."
+        )
+    source = _SOURCE_OCR if text else _SOURCE_OCR_EMPTY
+    page_text: list[dict[str, Any]] = []
+    for index in range(1, page_count + 1):
+        if index == page_number:
+            page_text.append({"page": index, "source": source, "text": text})
+        else:
+            page_text.append({"page": index, "source": _SOURCE_TEXT, "text": ""})
+    version_lines = _backend_version(tesseract_bin).splitlines()
+    return {
+        "schemaVersion": 1,
+        "file": str(input_pdf),
+        "pages": page_count,
+        "backend": "tesseract",
+        "backendVersion": version_lines[0] if version_lines else "unknown",
+        "language": lang,
+        "lang": lang,
+        "mode": "region",
+        "dpi": dpi,
+        "bbox": [x, y, width, height],
+        "ocrPages": [page_number],
+        "skippedPages": [
+            index for index in range(1, page_count + 1) if index != page_number
+        ],
+        "pageText": page_text,
+        "output": None,
+        "inPlace": False,
+        "backup": None,
+        "warnings": warnings,
+    }
+
+
+# ---------------------------------------------------------------------------
 # The OCR pipeline
 # ---------------------------------------------------------------------------
 
@@ -707,6 +885,7 @@ def collect_ocr(
     *,
     mode: str = OcrMode.skip.value,
     pages: str | None = None,
+    bbox: str | None = None,
     deskew: bool = False,
     rotate_pages: bool = False,
     clean: bool = False,
@@ -724,6 +903,10 @@ def collect_ocr(
     Text-only mode never modifies the input. ``pdf_output`` writes the OCRed
     PDF elsewhere, and ``in_place`` rewrites the input after keeping a ``.bak``
     copy. ``force`` is kept for backward compatibility as ``mode="force"``.
+
+    ``bbox`` switches to region OCR: one rectangle of one page is rendered and
+    recognized with Tesseract, the report echoes the bbox, and no PDF is
+    written.
     """
     input_pdf = input_pdf.expanduser()
     _validate_input(input_pdf)
@@ -743,6 +926,45 @@ def collect_ocr(
             ErrorCode.ARGUMENT,
             {"mode": mode},
         )
+
+    if bbox is not None:
+        if pdf_output is not None or in_place:
+            raise CalpdfError(
+                "--bbox is text-only and cannot be combined with --pdf-output "
+                "or --in-place.",
+                ErrorCode.ARGUMENT,
+            )
+        region = _parse_bbox(bbox)
+        with _open_pdf(input_pdf) as pdf:
+            page_count = len(pdf.pages)
+            if page_count == 0:
+                raise CalpdfError(
+                    "Input PDF has no pages.",
+                    ErrorCode.INVALID_PDF,
+                    {"path": str(input_pdf)},
+                )
+            region_pages = (
+                list(range(1, page_count + 1))
+                if pages is None
+                else _parse_page_range(pages, page_count)
+            )
+            if len(region_pages) != 1:
+                raise CalpdfError(
+                    "--bbox OCRs one region of one page. Pass --pages with "
+                    "exactly one page.",
+                    ErrorCode.ARGUMENT,
+                    {"pages": region_pages},
+                )
+            return _collect_region_ocr(
+                input_pdf,
+                pdf,
+                region_pages[0],
+                page_count,
+                region,
+                dpi,
+                lang,
+                timeout,
+            )
 
     input_stat = input_pdf.stat()
     with _open_pdf(input_pdf) as pdf:
@@ -983,8 +1205,16 @@ def collect_ocr(
 def render_text(result: dict[str, Any]) -> str:
     """Render the per-page text as the human-readable report."""
     lines: list[str] = []
+    region = "bbox" in result
+    if region:
+        page = result["ocrPages"][0] if result["ocrPages"] else 0
+        lines.append(f"===== page {page} region bbox={result['bbox']} =====")
     for entry in result["pageText"]:
-        lines.append(f"===== page {entry['page']} ({entry['source']}) =====")
+        if region:
+            if not entry["text"]:
+                continue
+        else:
+            lines.append(f"===== page {entry['page']} ({entry['source']}) =====")
         lines.append(entry["text"].rstrip())
     return "\n".join(lines)
 
@@ -1064,6 +1294,15 @@ def ocr(
         "--pages",
         help="Page range to OCR, for example '1-3,7' or '4-'. Default: all.",
     ),
+    bbox: str | None = typer.Option(
+        None,
+        "--bbox",
+        help=(
+            "OCR one region of one page: x,y,width,height in PDF points, "
+            "top-left origin. Requires --pages with exactly one page. "
+            "Text-only: no --pdf-output or --in-place."
+        ),
+    ),
     deskew: bool = typer.Option(False, "--deskew", help="Deskew pages before OCR."),
     rotate_pages: bool = typer.Option(
         False, "--rotate-pages", help="Detect and correct page orientation."
@@ -1126,6 +1365,11 @@ def ocr(
     or '--in-place' to rewrite the input after keeping a '.bak' copy. Pages
     are marked 'text' when their existing layer was kept, 'ocr' when OCR
     produced text, and 'ocr-empty' when OCR ran but found nothing.
+
+    With '--bbox', one rectangle of one page is rendered with pdftoppm and
+    recognized with Tesseract, and the report echoes the bbox. Region mode
+    needs '--pages' with exactly one page and refuses '--pdf-output' and
+    '--in-place'.
     """
     try:
         result = collect_ocr(
@@ -1136,6 +1380,7 @@ def ocr(
             jobs=jobs,
             mode=mode.value,
             pages=pages,
+            bbox=bbox,
             deskew=deskew,
             rotate_pages=rotate_pages,
             clean=clean,

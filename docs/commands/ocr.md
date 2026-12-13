@@ -3,7 +3,8 @@
 Runs [OCR](../glossary.md#ocr) on a PDF with `ocrmypdf` and reports the text of
 every page. The default is text-only mode, which never modifies the input. Use
 `--pdf-output` or `--in-place` to write a PDF with an embedded
-[text layer](../glossary.md#text-layer).
+[text layer](../glossary.md#text-layer). With `--bbox`, one region of one page
+is rendered with `pdftoppm` and recognized with Tesseract instead.
 
 ```bash
 # OCR pages without a text layer, JSON report to stdout
@@ -17,6 +18,9 @@ calpdf ocr scanned-book.pdf --format text
 
 # Re-OCR a mixed document, only the first 20 pages
 calpdf ocr mixed.pdf --mode force --pages 1-20
+
+# OCR one formula region on page 3: x,y,width,height in points, top-left origin
+calpdf ocr slides.pdf --pages 3 --bbox 72,120,300,80
 
 # Write a searchable PDF
 calpdf ocr scanned-book.pdf --pdf-output searchable.pdf
@@ -34,7 +38,7 @@ calpdf ocr scanned-book.pdf --in-place
 | `pdftotext` | Per-page text extraction from the input and the OCRed PDF                              |
 | `gs`        | Optional. Ghostscript is used for rasterization when available                         |
 | `unpaper`   | Optional. Required by `--clean`                                                        |
-| `pdftoppm`  | Optional. Required by `--ocr-images` and `--deskew`                                    |
+| `pdftoppm`  | Optional. Required by `--ocr-images`, `--deskew`, and `--bbox`                         |
 
 The command reports the missing tool by name instead of failing obscurely.
 Requested languages are checked against `tesseract --list-langs`, and the error
@@ -62,6 +66,24 @@ lists the languages that are installed.
 | `redo`  | Remove a hidden OCR layer, keep visible text, and OCR the raster content again             |
 | `force` | Rasterize every page and OCR it, keeping links. `--force` is the old spelling of this mode |
 
+## Region OCR
+
+`--bbox x,y,width,height` OCRs one rectangle of one page. The values are PDF
+points from the top-left corner of the displayed page, which is the CropBox
+after rotation. `--pages` must select exactly one page, so `--bbox` without
+`--pages` is rejected on a multi-page document.
+
+The region is rendered with `pdftoppm` at `--dpi` and passed to Tesseract with
+`--lang`, the same pair used for `--ocr-images`. A bbox that extends past the
+page is clamped with a warning. A bbox that does not intersect the page is
+rejected with `CALPDF-E002`.
+
+Region mode is text-only. It refuses `--pdf-output` and `--in-place` with
+`CALPDF-E002`. It bypasses the `ocrmypdf` pipeline. The OCR mode and the page
+preprocessing flags have no effect. The report keeps the normal per-page
+shape, with the region text on the selected page and the requested bbox
+echoed as `bbox`.
+
 ## Page ranges
 
 `--pages` accepts `N` (one page), `N-M` (a range), `N-` (through the last page),
@@ -80,6 +102,7 @@ page, a reversed range or a page past the document is rejected with
 | `--lang`, `--language TEXT`   | `eng`   | Tesseract language code, for example `eng` or `eng+deu`                                |
 | `--mode [skip\|redo\|force]`  | `skip`  | How to treat pages that already have text                                              |
 | `--pages TEXT`                | all     | Page range to OCR                                                                      |
+| `--bbox TEXT`                 | none    | OCR one region of one page: `x,y,width,height` in points, top-left origin. Requires `--pages` with one page and refuses `--pdf-output` and `--in-place` |
 | `-j`, `--jobs INTEGER`        | `2`     | Parallel workers, clamped to the CPU count                                             |
 | `--deskew`                    | off     | Deskew pages before OCR                                                                |
 | `--rotate-pages`              | off     | Detect and correct page orientation                                                    |
@@ -139,8 +162,12 @@ abridged in the example below.
 - `warnings` carries non-fatal notes such as a tagged input or an existing
   backup that was kept
 - `lang` is kept for compatibility and equals `language`
+- In region mode, `bbox` echoes the requested rectangle, `mode` is `region`,
+  `backend` is `tesseract`, and `pageText` keeps one record per page with only
+  the selected page carrying the region text
 
-Text output prints each page under a `===== page N (source) =====` marker.
+Text output prints each page under a `===== page N (source) =====` marker. In
+region mode it prints the bbox and the region text instead.
 
 ## Write mode
 
@@ -157,11 +184,11 @@ signature. Pass `--invalidate-signatures` to proceed anyway.
 | Code          | Condition                                                               |
 | :------------ | :---------------------------------------------------------------------- |
 | `CALPDF-E001` | Input file missing                                                      |
-| `CALPDF-E002` | Invalid page range or argument                                          |
+| `CALPDF-E002` | Invalid page range, bbox, or argument                                   |
 | `CALPDF-E003` | Unreadable or zero-page PDF                                             |
 | `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt`                 |
-| `CALPDF-E005` | `ocrmypdf`, `tesseract`, or `pdftotext` missing                         |
-| `CALPDF-E006` | Missing language data or a non-zero `ocrmypdf` exit, with a stderr tail |
+| `CALPDF-E005` | A required tool is missing, such as `ocrmypdf`, `tesseract`, `pdftotext`, or `pdftoppm` |
+| `CALPDF-E006` | Missing language data or a non-zero `ocrmypdf`, `pdftoppm`, or `tesseract` exit, with a stderr tail |
 | `CALPDF-E007` | Signed input, insufficient disk space, or a failed write                |
 | `CALPDF-E009` | Timeout. The process group is killed and nothing is written             |
 
