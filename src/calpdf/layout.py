@@ -14,7 +14,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-import pdfplumber
 import pikepdf
 import typer
 
@@ -181,6 +180,20 @@ def _page_count(input_pdf: Path) -> int:
         ) from exc
 
 
+def _open_pdfplumber(input_pdf: Path, page_numbers: list[int] | None) -> Any:
+    """Open with pdfplumber, reporting a missing optional dependency clearly."""
+    try:
+        import pdfplumber
+    except ImportError as exc:
+        raise CalpdfError(
+            "pdfplumber is not installed. Install it with 'uv add pdfplumber' "
+            "or your system package manager to use the layout command.",
+            ErrorCode.TOOL_FAILED,
+            {"dependency": "pdfplumber"},
+        ) from exc
+    return pdfplumber.open(input_pdf, pages=page_numbers, raise_unicode_errors=False)
+
+
 def collect_layout(
     input_pdf: Path,
     *,
@@ -202,9 +215,9 @@ def collect_layout(
     warnings: list[str] = []
     entries: list[dict[str, Any]] = []
     try:
-        document = pdfplumber.open(
-            input_pdf, pages=page_numbers, raise_unicode_errors=False
-        )
+        document = _open_pdfplumber(input_pdf, page_numbers)
+    except CalpdfError:
+        raise
     except Exception as exc:
         if "password" in str(exc).lower():
             raise CalpdfError(
