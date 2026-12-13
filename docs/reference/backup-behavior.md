@@ -44,9 +44,11 @@ A command that writes to an explicit output path rejects an existing file unless
 
 ## Write locks
 
-Every write takes an exclusive advisory lock keyed by the resolved target path. Lock files are stored outside the document tree, under `$XDG_RUNTIME_DIR/calpdf-locks/`, or under a per-user directory in the system temp directory when `XDG_RUNTIME_DIR` is unset. calpdf names each file after the SHA-256 of the resolved path. A lock file never appears beside the PDF, and Syncthing never copies it. The lock file stays after the command finishes. It contains no data, and you can delete it when no calpdf process is running.
+Every write operation acquires an exclusive advisory lock on the resolved target path.
 
-An in-place command keeps the lock for the whole read-modify-write. Two concurrent runs serialize, and the second run reads the first run's result. A command that requires more than one lock, such as an input and an output, acquires them in sorted resolved-path order, which prevents deadlocks between two processes. The lock directory is per user, which is acceptable because file permissions already govern cross-user writes.
+- **Location and naming:** Lock files are named after the SHA-256 hash of the resolved path and stored in `$XDG_RUNTIME_DIR/calpdf-locks/` (or a per-user directory in the system temp directory). Keeping them separate prevents locks from appearing beside your PDFs or propagating through file sync.
+- **Concurrency and deadlock prevention:** In-place commands keep the lock for the entire read-modify-write cycle. Commands that lock both an input and an output acquire them in sorted resolved-path order.
+- **Cleanup:** Empty lock files remain on disk intentionally because unlinking an active lock file can make a waiting process and a new process lock different inodes for the same path. You can safely delete them when no `calpdf` processes are running.
 
 ## Original PDF restore
 
