@@ -2,11 +2,14 @@
 
 ## Requirements
 
-- Python `3.11+`
-- Git and [`uv`](https://docs.astral.sh/uv/) (for source installs)
-- `poppler` (`pdftotext`, `pdftoppm`, `pdftohtml`) on `PATH`, which only [`enrich-toc`](commands/enrich-toc.md), [`link-refs`](commands/link-refs.md), and [`ocr`](commands/ocr.md) use
-- `tesseract` on `PATH` (only required for [`calpdf ocr`](commands/ocr.md))
-- `qpdf` on `PATH` (only required for [`calpdf optimize`](commands/optimize.md))
+| Dependency | Needed for |
+| :--------- | :--------- |
+| Python `3.11+` | Running calpdf |
+| Git and [`uv`](https://docs.astral.sh/uv/) | Source installs |
+| `poppler` (`pdftotext`, `pdftohtml`) | [`enrich-toc`](commands/enrich-toc.md), [`link-refs`](commands/link-refs.md), [`ocr`](commands/ocr.md), and [`search`](commands/search.md) |
+| `ocrmypdf` and `tesseract` (plus language data) | [`calpdf ocr`](commands/ocr.md) |
+| `gs` (Ghostscript) | Optional, for rasterization by ocrmypdf |
+| `qpdf` | [`calpdf optimize`](commands/optimize.md) |
 
 ## Installation with `uv`
 

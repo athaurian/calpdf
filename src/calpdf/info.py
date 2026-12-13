@@ -10,8 +10,14 @@ from typing import Any, Optional
 import pikepdf
 import typer
 
-from calpdf.common import AppError, message, validate_input_file, validate_output_dir
-from calpdf import output
+from calpdf.common import (
+    AppError,
+    guarded_output,
+    validate_input_file,
+    validate_output_dir,
+    warn_about_recovery,
+)
+from calpdf import errors, output
 
 
 class InfoFormat(str, Enum):
@@ -43,6 +49,7 @@ def collect_info(input_pdf: Path) -> dict[str, Any]:
     validate_input_file(input_pdf, label="Input PDF")
 
     with pikepdf.open(input_pdf) as pdf:
+        warn_about_recovery(pdf)
         total_pages = len(pdf.pages)
         if total_pages == 0:
             raise AppError("Input PDF has no pages.")
@@ -70,6 +77,7 @@ def collect_info(input_pdf: Path) -> dict[str, Any]:
         top_level, total = _count_outline(pdf)
 
         info: dict[str, Any] = {
+            "schemaVersion": 1,
             "file": str(input_pdf),
             "pages": total_pages,
             "version": version,
@@ -118,6 +126,9 @@ def main(
         "-o",
         help="Write output to this file instead of standard output (JSON only)",
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
 ) -> None:
     """Show information about a PDF.
 
@@ -138,7 +149,9 @@ def main(
             text = json.dumps(info, indent=2, ensure_ascii=False)
             if output_file is not None:
                 validate_output_dir(output_file)
-                output_file.write_text(text, encoding="utf-8")
+                with guarded_output(output_file, overwrite) as target:
+                    assert target is not None
+                    target.write_text(text, encoding="utf-8")
                 output.info(f"Wrote info to '{output_file}'.")
             else:
                 output.raw(text)
@@ -148,8 +161,8 @@ def main(
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

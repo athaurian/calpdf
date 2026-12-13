@@ -22,9 +22,19 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | [`audit-toc`](commands/audit-toc.md)                                    | Rank PDFs by bookmark coverage and flag sparse ToCs                                                                             |
 | [`enrich-toc`](commands/enrich-toc.md)                                  | Propose PDF bookmarks from the [printed ToC](glossary.md#printed-toc) and body headings                                         |
 | [`link-refs`](commands/link-refs.md)                                    | Add internal links for page, chapter, section, and figure references                                                            |
-| [`ocr`](commands/ocr.md)                                                | [OCR](glossary.md#ocr) pages without a [text layer](glossary.md#text-layer) and write the text as JSON or text                  |
+| [`ocr`](commands/ocr.md)                                                | [OCR](glossary.md#ocr) pages without a [text layer](glossary.md#text-layer), report per-page text as JSON or text, and optionally write a searchable PDF |
 | [`optimize`](commands/optimize.md)                                      | Compress, [linearize](glossary.md#linearization), and strip metadata and structure trees with `qpdf`                            |
-| [`restore`](reference/backup-behavior.md#original-pdf-restore)          | Revert an [in-place edit](glossary.md#in-place-command) from its `.bak` file                                                    |
+| [`restore`](commands/restore.md)                                        | Revert an [in-place edit](glossary.md#in-place-command) from its `.bak` file                                                    |
+| [`capabilities`](commands/capabilities.md)                              | Report the contract version, available commands, feature flags, and external tools                                             |
+| [`search`](commands/search.md)                                          | Search page text with literal or regular expression patterns                                                                   |
+| [`annotations`](commands/annotations.md)                                | Inventory the annotations attached to PDF pages                                                                                |
+| [`extract-pages`](commands/pages.md#extract-pages)                      | Copy selected pages into a new PDF, in the order given                                                                          |
+| [`merge-pages`](commands/pages.md#merge-pages)                          | Merge PDFs into one, keeping every page                                                                                         |
+| [`split-pages`](commands/pages.md#split-pages)                          | Split a PDF into one file per range or every N pages                                                                            |
+| [`rotate-pages`](commands/pages.md#rotate-pages)                        | Rotate selected pages by a right angle                                                                                          |
+| [`crop-pages`](commands/pages.md#crop-pages)                            | Set the CropBox of selected pages                                                                                               |
+| [`form-fields`](commands/forms.md#form-fields)                          | List the AcroForm fields of a PDF                                                                                              |
+| [`fill-form`](commands/forms.md#fill-form)                              | Fill AcroForm fields from a JSON file                                                                                          |
 
 ## Guides and reference
 
@@ -32,14 +42,15 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | :---------------------------------------------- | :------------------------------------------------------------------------------------------- |
 | [Installation](installation.md)                 | Install with `uv` or from the Arch Linux Forge repository                                    |
 | [Calibre plugin](calibre.md)                    | Use `calpdf` inside Calibre and share the same Python environment                            |
-| [Global options](global-options.md)             | `--quiet`, `--no-color`, `--version`, and shell completion                                   |
+| [Global options](global-options.md)             | `--quiet`, `--no-color`, `--json-errors`, `--version`, and shell completion                   |
 | [Glossary](glossary.md)                         | Terms used across the guides, with external references                                       |
 | [ToC JSON format](reference/toc-json-format.md) | Schema and page-numbering rules for `export-toc`, `enrich-toc`, and `apply-toc`              |
-| [Backup behavior](reference/backup-behavior.md) | How `.bak` files are created, reused as a [baseline](glossary.md#bak-baseline), and restored |
+| [JSON contracts](reference/json-contracts.md)   | Capabilities handshake, error envelope, and per-command JSON payloads                       |
+| [Backup behavior](reference/backup-behavior.md) | How `.bak` files are created, read on request, and restored                                  |
 | [Development](development.md)                   | Test, lint, documentation build targets, and evaluation benchmarks                           |
 
 ## Showcase
 
-This recording runs [`info`](commands/info.md), [`replace-cover`](commands/replace-cover.md), and [`restore`](reference/backup-behavior.md#original-pdf-restore) on a small sample book.
+This recording runs [`info`](commands/info.md), [`replace-cover`](commands/replace-cover.md), and [`restore`](commands/restore.md) on a small sample book.
 
 <div class="asciinema-demo" role="group" data-asciinema-cast="assets/casts/cover-and-restore.cast" data-asciinema-poster="npt:2" aria-label="Terminal recording of a cover replacement and restore session"></div>

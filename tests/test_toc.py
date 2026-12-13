@@ -16,6 +16,7 @@ from calpdf.toc import (
     read_toc_from_pdf,
     validate_toc,
     write_toc,
+    write_toc_result,
 )
 
 runner = CliRunner()
@@ -71,6 +72,28 @@ class TestValidateToc:
         data = [{"title": "Ch", "pageNumber": "one", "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any("integer" in e for e in errors)
+
+    def test_depth_ten_is_allowed(self):
+        data: list[dict] = []
+        node = data
+        for index in range(10):
+            entry = {"title": f"Level {index}", "pageNumber": 1, "children": []}
+            node.append(entry)
+            node = entry["children"]
+        assert validate_toc(data, total_pages=5) == []
+
+    def test_depth_eleven_is_rejected(self):
+        data: list[dict] = []
+        node = data
+        for index in range(11):
+            entry = {"title": f"Level {index}", "pageNumber": 1, "children": []}
+            node.append(entry)
+            node = entry["children"]
+        errors = validate_toc(data, total_pages=5)
+        assert any(
+            "nesting depth 11 exceeds the maximum of 10" in error for error in errors
+        )
+        assert any("root[0].children" in error for error in errors)
 
 
 class TestExtractOutline:
@@ -323,6 +346,188 @@ class TestApplyTocCLI:
         result = runner.invoke(app, ["apply-toc", str(sample_pdf), str(toc_file)])
         assert result.exit_code == 1
 
+    def test_dry_run_writes_nothing_and_reports_the_count(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        before = sample_pdf.read_bytes()
+        toc_data = [
+            {"title": "Intro", "pageNumber": 1, "children": []},
+            {
+                "title": "Body",
+                "pageNumber": 2,
+                "children": [{"title": "Detail", "pageNumber": 3, "children": []}],
+            },
+        ]
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(json.dumps(toc_data))
+
+        result = runner.invoke(
+            app, ["apply-toc", str(sample_pdf), str(toc_file), "--dry-run"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert sample_pdf.read_bytes() == before
+        assert not (tmp_path / "sample.pdf.bak").exists()
+        compact = " ".join(result.output.split())
+        assert "Dry run: no file was written." in compact
+        assert "Validated 3 bookmarks (2 top-level)" in compact
+
+    def test_dry_run_rejects_a_page_beyond_the_document(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        toc_data = [{"title": "Too far", "pageNumber": 99, "children": []}]
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(json.dumps(toc_data))
+
+        result = runner.invoke(
+            app, ["apply-toc", str(sample_pdf), str(toc_file), "--dry-run"]
+        )
+
+        assert result.exit_code == 1
+        assert "root[0].pageNumber" in result.output
+        assert "exceeds total pages" in result.output
+
+    def test_empty_entries_clear_the_outline(
+        self, sample_pdf_with_toc: Path, tmp_path: Path
+    ):
+        assert read_toc(sample_pdf_with_toc)
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text("[]")
+
+        result = runner.invoke(
+            app, ["apply-toc", str(sample_pdf_with_toc), str(toc_file)]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert read_toc(sample_pdf_with_toc) == []
+        assert "Cleared the outline" in result.output
+
+    def test_dry_run_empty_entries_report_clearing(
+        self, sample_pdf_with_toc: Path, tmp_path: Path
+    ):
+        before = sample_pdf_with_toc.read_bytes()
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text("[]")
+
+        result = runner.invoke(
+            app, ["apply-toc", str(sample_pdf_with_toc), str(toc_file), "--dry-run"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert sample_pdf_with_toc.read_bytes() == before
+        assert "clear the outline" in " ".join(result.output.split())
+
+    def test_refuses_existing_output(self, sample_pdf: Path, tmp_path: Path):
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(
+            json.dumps([{"title": "Intro", "pageNumber": 1, "children": []}])
+        )
+        out = tmp_path / "out.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app,
+            ["apply-toc", str(sample_pdf), str(toc_file), "-o", str(out)],
+        )
+
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert "--overwrite" in result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_overwrites_existing_output_with_the_flag(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(
+            json.dumps([{"title": "Intro", "pageNumber": 1, "children": []}])
+        )
+        out = tmp_path / "out.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app,
+            [
+                "apply-toc",
+                str(sample_pdf),
+                str(toc_file),
+                "-o",
+                str(out),
+                "--overwrite",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert read_toc(out) == [{"title": "Intro", "pageNumber": 1, "children": []}]
+
+    def test_apply_rejects_depth_eleven(self, sample_pdf: Path, tmp_path: Path):
+        entry: dict = {"title": "Leaf", "pageNumber": 1, "children": []}
+        for index in range(10):
+            entry = {
+                "title": f"Level {index}",
+                "pageNumber": 1,
+                "children": [entry],
+            }
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(json.dumps([entry]))
+
+        result = runner.invoke(app, ["apply-toc", str(sample_pdf), str(toc_file)])
+
+        assert result.exit_code == 1
+        assert "nesting depth 11" in result.output
+
+    def test_json_errors_report_an_out_of_range_top_level_entry(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(
+            json.dumps([{"title": "Too far", "pageNumber": 99, "children": []}])
+        )
+
+        result = runner.invoke(
+            app,
+            ["--json-errors", "apply-toc", str(sample_pdf), str(toc_file)],
+        )
+
+        assert result.exit_code == 1
+        payload = json.loads(result.output.strip())
+        assert payload["schemaVersion"] == 1
+        assert payload["error"]["code"] == "CALPDF-E008"
+        assert payload["error"]["detail"]["path"] == "root[0].pageNumber"
+        assert "exceeds total pages" in payload["error"]["message"]
+
+    def test_json_errors_report_an_out_of_range_nested_child(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "title": "Parent",
+                        "pageNumber": 1,
+                        "children": [
+                            {"title": "Child", "pageNumber": 99, "children": []}
+                        ],
+                    }
+                ]
+            )
+        )
+
+        result = runner.invoke(
+            app,
+            ["--json-errors", "apply-toc", str(sample_pdf), str(toc_file)],
+        )
+
+        assert result.exit_code == 1
+        payload = json.loads(result.output.strip())
+        assert payload["error"]["code"] == "CALPDF-E008"
+        assert payload["error"]["detail"]["path"] == "root[0].children[0].pageNumber"
+        assert any(
+            "root[0].children[0].pageNumber" in message
+            for message in payload["error"]["detail"]["errors"]
+        )
+
     def test_full_roundtrip(self, sample_pdf_with_toc: Path, tmp_path: Path):
         result = runner.invoke(app, ["export-toc", str(sample_pdf_with_toc)])
         assert result.exit_code == 0
@@ -438,6 +643,55 @@ class TestLibraryAPI:
         assert sample_pdf.read_bytes() == before
         assert read_toc(out)[0]["title"] == "Only"
         assert not (tmp_path / "sample.pdf.bak").exists()
+
+    def test_write_toc_result_reports_the_targets(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        entries = [{"title": "Intro", "pageNumber": 1, "children": []}]
+
+        result = write_toc_result(sample_pdf, entries)
+
+        assert result.pages == 3
+        assert result.bookmarks == 1
+        assert result.in_place is True
+        assert result.output_file == sample_pdf
+        assert result.backup_file == tmp_path / "sample.pdf.bak"
+
+    def test_write_toc_refuses_a_signed_input(self, signed_pdf: Path, tmp_path: Path):
+        with pytest.raises(AppError, match="digitally signed"):
+            write_toc(signed_pdf, [{"title": "X", "pageNumber": 1, "children": []}])
+
+        assert not (tmp_path / "signed.pdf.bak").exists()
+
+    def test_write_toc_allows_a_signed_input_with_opt_in(self, signed_pdf: Path):
+        count = write_toc(
+            signed_pdf,
+            [{"title": "X", "pageNumber": 1, "children": []}],
+            invalidate_signatures=True,
+        )
+
+        assert count == 1
+
+    def test_apply_toc_json_output(self, sample_pdf: Path, tmp_path: Path):
+        toc_file = tmp_path / "toc.json"
+        toc_file.write_text(
+            json.dumps([{"title": "Only", "pageNumber": 1, "children": []}]),
+            encoding="utf-8",
+        )
+
+        result = runner.invoke(
+            app,
+            ["apply-toc", str(sample_pdf), str(toc_file), "--format", "json"],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.output)
+        assert payload["schemaVersion"] == 1
+        assert payload["bookmarks"] == 1
+        assert payload["cleared"] is False
+        assert payload["inPlace"] is True
+        assert payload["backup"] == str(tmp_path / "sample.pdf.bak")
+        assert payload["output"] == str(sample_pdf)
 
     def test_read_toc_file_reports_invalid_json(self, tmp_path: Path):
         bad = tmp_path / "bad.json"

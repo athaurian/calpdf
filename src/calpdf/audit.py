@@ -12,9 +12,10 @@ from typing import Any, Optional
 import pikepdf
 import typer
 
-from calpdf import output
+from calpdf import errors, output
 from calpdf.common import (
     AppError,
+    guarded_output,
     message,
     run_ordered,
     validate_input_file,
@@ -99,13 +100,13 @@ def _collect_paths(paths: list[Path]) -> list[Path]:
 
 
 def _summary(
-    records: list[dict[str, Any]], errors: int, threshold: float
+    records: list[dict[str, Any]], error_count: int, threshold: float
 ) -> dict[str, Any]:
     ok = [r for r in records if "error" not in r]
     return {
         "files": len(records),
         "belowThreshold": sum(1 for r in ok if r["belowThreshold"]),
-        "errors": errors,
+        "errors": error_count,
         "medianCoverage": round(statistics.median([r["coverage"] for r in ok]), 4)
         if ok
         else None,
@@ -167,6 +168,9 @@ def main(
         "-o",
         help="Write output to this file instead of standard output (JSON only)",
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
     min_coverage: float = typer.Option(
         0.15,
         "--min-coverage",
@@ -209,10 +213,10 @@ def main(
                 results = run_ordered(pool, _audit_safe, work)
 
         records: list[dict[str, Any]] = []
-        errors = 0
+        error_count = 0
         for pdf_path, record, error in results:
             if error is not None:
-                errors += 1
+                error_count += 1
                 output.warning(f"Could not audit '{pdf_path}': {error}")
                 records.append({"file": str(pdf_path), "error": error})
                 continue
@@ -220,15 +224,19 @@ def main(
             records.append(record)
 
         records.sort(key=lambda r: (r.get("coverage", 2), r["file"]))
-        summary = _summary(records, errors, min_coverage)
+        summary = _summary(records, error_count, min_coverage)
 
         if fmt == AuditFormat.json:
             text = json.dumps(
-                {"summary": summary, "files": records}, indent=2, ensure_ascii=False
+                {"schemaVersion": 1, "summary": summary, "files": records},
+                indent=2,
+                ensure_ascii=False,
             )
             if output_file is not None:
                 validate_output_dir(output_file)
-                output_file.write_text(text, encoding="utf-8")
+                with guarded_output(output_file, overwrite) as target:
+                    assert target is not None
+                    target.write_text(text, encoding="utf-8")
                 output.info(f"Wrote audit to '{output_file}'.")
             else:
                 output.raw(text)
@@ -243,8 +251,8 @@ def main(
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

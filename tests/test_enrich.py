@@ -1985,7 +1985,9 @@ def test_cli_help():
     assert "--merge-tolerance" in output
 
 
-def test_cli_forwards_generation_options(monkeypatch, sample_pdf_with_toc: Path):
+def test_cli_forwards_generation_options(
+    monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path
+):
     captured: dict = {}
 
     def fake_collect(path, **kwargs):
@@ -1993,6 +1995,7 @@ def test_cli_forwards_generation_options(monkeypatch, sample_pdf_with_toc: Path)
         return _cli_payload()
 
     monkeypatch.setattr(enrich, "collect_enrich", fake_collect)
+    cache = tmp_path / "cache"
     result = runner.invoke(
         app,
         [
@@ -2001,11 +2004,25 @@ def test_cli_forwards_generation_options(monkeypatch, sample_pdf_with_toc: Path)
             "--headings-only",
             "--merge-tolerance",
             "0",
+            "--no-cache",
+            "--cache-dir",
+            str(cache),
         ],
     )
     assert result.exit_code == 0, result.output
     assert captured["headings_only"] is True
     assert captured["merge_tolerance"] == 0
+    assert captured["use_cache"] is False
+    assert captured["cache_dir"] == cache
+
+
+def test_cli_rejects_negative_merge_tolerance(sample_pdf_with_toc: Path):
+    result = runner.invoke(
+        app,
+        ["enrich-toc", str(sample_pdf_with_toc), "--merge-tolerance=-1"],
+    )
+    assert result.exit_code == 1
+    assert "merge-tolerance" in result.output.lower()
 
 
 def test_cli_json_to_file(monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path):

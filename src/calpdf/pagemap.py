@@ -353,11 +353,10 @@ def infer_segments(
     """Infer printed-to-physical offsets from repeating header or footer numbers.
 
     Every page whose margin repeats a number votes for an offset. Votes are
-    clustered per offset with a gap tolerance, so a few pages without a margin
-    number do not shatter a long segment. Each cluster needs at least three
-    supporting pages and a minimum density. The surviving segments are then
-    reduced to the heaviest chain that keeps arabic printed numbers increasing
-    in physical order, allowing one roman-to-arabic front-matter transition.
+    clustered per offset with a gap tolerance, so a few unnumbered pages do not
+    shatter a long segment, and each cluster needs three supporting pages and a
+    minimum density. The survivors are reduced to the heaviest chain that keeps
+    printed numbers increasing, allowing one roman-to-arabic transition.
     """
     skip = skip_pages or set()
     candidates: dict[int, list[tuple[str, int]]] = {}

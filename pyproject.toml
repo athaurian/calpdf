@@ -1,6 +1,6 @@
 [project]
 name = "calpdf"
-version = "0.2.0"
+version = "0.3.0"
 description = "A simple PDF toolkit"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -17,10 +17,18 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Utilities",
 ]
-dependencies = ["pikepdf", "Pillow", "typer", "requests", "rich"]
+dependencies = [
+    "pikepdf",
+    "Pillow",
+    "typer",
+    "requests",
+    "rich",
+    "pypdf>=7.3.1",
+    "regex>=2026.12.10",
+]
 
 [project.scripts]
-calpdf = "calpdf.cli:app"
+calpdf = "calpdf.cli:run"
 
 [build-system]
 requires = ["hatchling"]
@@ -33,7 +41,13 @@ packages = ["src/calpdf"]
 testpaths = ["tests"]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy", "zensical==0.1.5"]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+    "zensical==0.1.5",
+    "hypothesis>=6.173.2",
+]
 
 # ---------------------------------------------------------------------------
 # Tooling
@@ -55,7 +69,7 @@ select = [
 
 [tool.ruff.lint.flake8-bugbear]
 # Typer intentionally calls typer.Option(...) / typer.Argument(...) in
-# default arguments; exempt them from B008.
+# default arguments. Exempt them from B008.
 extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
 [tool.mypy]

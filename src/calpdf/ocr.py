@@ -1,12 +1,22 @@
-"""OCR for PDF pages that have no text layer."""
+"""OCR for PDF pages, backed by ocrmypdf.
+
+The pipeline runs ocrmypdf into a temporary text-layer PDF with a sidecar,
+then extracts per-page text from that temporary PDF with pdftotext. Reading
+the final PDF keeps one text entry per page even when ocrmypdf skips pages,
+and it avoids depending on sidecar page separators.
+
+In text-only mode the temporary PDF is deleted. In write mode it is installed
+atomically at the target, and an in-place write keeps the original as ``.bak``.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import subprocess
 import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
@@ -15,7 +25,29 @@ import pikepdf
 import typer
 
 from calpdf import output
-from calpdf.common import AppError, message, validate_input_file, validate_output_dir
+from calpdf.common import (
+    AppError,
+    atomic_replace,
+    atomic_write,
+    create_backup,
+    locked_paths,
+    message,
+    require_absent_output,
+    same_path,
+)
+from calpdf.errors import CalpdfError, ErrorCode, fail
+from calpdf.pagespec import format_page_range, parse_page_spec
+
+# Conservative ocrmypdf limits so one oversized page cannot exhaust memory.
+_MAX_IMAGE_MPIXELS = 250.0
+_MAX_OCR_IMAGE_MPIXELS = 25.0
+_MIN_FREE_BYTES = 5 * 1024 * 1024
+_DISK_SPACE_FACTOR = 3
+_STDERR_TAIL = 1500
+_SOURCE_TEXT = "text"
+_SOURCE_OCR = "ocr"
+_SOURCE_OCR_EMPTY = "ocr-empty"
+_OCR_SOURCES = (_SOURCE_OCR, _SOURCE_OCR_EMPTY)
 
 
 class OcrFormat(str, Enum):
@@ -23,22 +55,289 @@ class OcrFormat(str, Enum):
     text = "text"
 
 
-def _require(name: str) -> None:
-    """Raise a helpful error when an external OCR tool is missing."""
-    if shutil.which(name) is None:
-        raise AppError(
-            f"'{name}' was not found on PATH. OCR needs poppler (pdftotext, pdftoppm) "
-            "and tesseract."
+class OcrMode(str, Enum):
+    skip = "skip"
+    redo = "redo"
+    force = "force"
+
+
+# ---------------------------------------------------------------------------
+# Validation helpers
+# ---------------------------------------------------------------------------
+
+
+def _validate_input(input_pdf: Path) -> None:
+    if input_pdf.is_file():
+        return
+    backup = input_pdf.with_name(input_pdf.name + ".bak")
+    hint = (
+        f" A backup exists at '{backup}'. Restore it first with "
+        f"`calpdf restore '{input_pdf}'`."
+        if backup.is_file()
+        else ""
+    )
+    raise CalpdfError(
+        f"Input PDF '{input_pdf}' not found.{hint}",
+        ErrorCode.INPUT,
+        {"path": str(input_pdf), "reason": "missing"},
+    )
+
+
+def _open_pdf(input_pdf: Path) -> pikepdf.Pdf:
+    """Open *input_pdf*, mapping encryption and damage to stable codes."""
+    try:
+        return pikepdf.open(input_pdf)
+    except pikepdf.PasswordError as exc:
+        raise CalpdfError(
+            f"Input PDF '{input_pdf}' is encrypted. Decrypt it first, for "
+            "example with 'qpdf --decrypt'.",
+            ErrorCode.ENCRYPTED,
+            {"path": str(input_pdf), "reason": "password_required"},
+        ) from exc
+    except pikepdf.PdfError as exc:
+        raise CalpdfError(
+            f"Input PDF '{input_pdf}' is invalid or unreadable: {message(exc)}",
+            ErrorCode.INVALID_PDF,
+            {"path": str(input_pdf)},
+        ) from exc
+
+
+def _require_tool(name: str, hint: str) -> str:
+    """Return the path of *name*, or raise E005 with an install hint."""
+    path = shutil.which(name)
+    if path is None:
+        raise CalpdfError(
+            f"'{name}' was not found on PATH. {hint}",
+            ErrorCode.TOOL_MISSING,
+            {"tool": name},
         )
+    return path
+
+
+def _parse_page_range(spec: str, page_count: int) -> list[int]:
+    """Expand an ocrmypdf-style page range into sorted 1-based pages.
+
+    Tokens are comma separated. Each token is ``N``, ``N-M``, ``N-``,
+    ``N-end`` or ``end``. A zero page, a reversed range or a page past the
+    document is rejected with E002.
+    """
+    return parse_page_spec(
+        spec,
+        page_count,
+        allow_end=True,
+        allow_duplicates=False,
+        preserve_order=False,
+    )
+
+
+def _format_pages(pages: list[int]) -> str:
+    """Collapse a page list into an ocrmypdf range string such as ``1-3,5``."""
+    return format_page_range(pages)
+
+
+def _available_languages(tesseract_bin: str) -> set[str]:
+    proc = subprocess.run(
+        [tesseract_bin, "--list-langs"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    languages: set[str] = set()
+    for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+        token = line.strip()
+        if not token or " " in token or token.endswith(":"):
+            continue
+        languages.add(token)
+    return languages
+
+
+def _check_language(lang: str, tesseract_bin: str) -> None:
+    requested = [part for part in lang.split("+") if part]
+    if not requested:
+        raise CalpdfError(
+            "--lang must not be empty.", ErrorCode.ARGUMENT, {"lang": lang}
+        )
+    available = _available_languages(tesseract_bin)
+    missing = [part for part in requested if part not in available]
+    if missing:
+        listing = ", ".join(sorted(available)) or "none"
+        raise CalpdfError(
+            "Tesseract language data for "
+            f"{', '.join(missing)} is not installed. Available languages: "
+            f"{listing}.",
+            ErrorCode.TOOL_FAILED,
+            {
+                "missing": missing,
+                "available": sorted(available),
+                "reason": "missing_language",
+            },
+        )
+
+
+def _field_has_signature(field: Any) -> bool:
+    if not isinstance(field, pikepdf.Dictionary):
+        return False
+    if field.get("/FT") == pikepdf.Name("/Sig"):
+        return True
+    kids = field.get("/Kids")
+    if kids is None:
+        return False
+    return any(_field_has_signature(kid) for kid in kids)
+
+
+def _has_signature(pdf: pikepdf.Pdf) -> bool:
+    """True when the document carries a digital signature dictionary."""
+    acroform = pdf.Root.get("/AcroForm")
+    if isinstance(acroform, pikepdf.Dictionary):
+        fields = acroform.get("/Fields")
+        if fields is not None and any(_field_has_signature(field) for field in fields):
+            return True
+    for obj in pdf.objects:
+        if isinstance(obj, pikepdf.Dictionary) and "/ByteRange" in obj:
+            return True
+    return False
+
+
+def _check_disk_space(directory: Path, input_size: int) -> None:
+    needed = max(input_size * _DISK_SPACE_FACTOR, _MIN_FREE_BYTES)
+    try:
+        free = shutil.disk_usage(directory).free
+    except OSError:
+        return
+    if free < needed:
+        raise CalpdfError(
+            f"Not enough free disk space in '{directory}': OCR needs about "
+            f"{output.format_size(needed)}, only {output.format_size(free)} "
+            "available.",
+            ErrorCode.WRITE,
+            {"directory": str(directory), "needed": needed, "free": free},
+        )
+
+
+# ---------------------------------------------------------------------------
+# Subprocess helpers
+# ---------------------------------------------------------------------------
+
+
+def _kill_process_group(proc: subprocess.Popen[str]) -> None:
+    """Kill *proc* and its children so timed out OCR leaves nothing behind."""
+    if os.name == "posix":
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            return
+        except (ProcessLookupError, PermissionError):
+            pass
+    proc.kill()
+
+
+def _run_command(
+    cmd: list[str], timeout: Optional[int] = None
+) -> subprocess.CompletedProcess[str]:
+    """Run *cmd* and capture its output, killing the group on timeout.
+
+    A timeout raises E009. A negative return code from a killed process is
+    reported by the caller like any other non-zero exit.
+    """
+    kwargs: dict[str, Any] = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+    }
+    if os.name == "posix":
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_group(proc)
+        proc.communicate()
+        raise CalpdfError(
+            f"OCR timed out after {timeout} seconds.",
+            ErrorCode.TIMEOUT,
+            {"timeout": timeout},
+        ) from None
+    except BaseException:
+        _kill_process_group(proc)
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode or 0, stdout, stderr)
+
+
+def _stderr_tail(stderr: str) -> str:
+    text = stderr.strip()
+    return text[-_STDERR_TAIL:] if len(text) > _STDERR_TAIL else text
+
+
+def _failure_message(tool: str, code: int, tail: str) -> str:
+    text = f"{tool} failed (exit {code})."
+    return f"{text}\n{tail}" if tail else text
+
+
+def _raise_for_ocrmypdf(result: subprocess.CompletedProcess[str]) -> None:
+    """Map an ocrmypdf exit code to a CalpdfError with the stderr tail."""
+    code = result.returncode
+    if code == 0:
+        return
+    tail = _stderr_tail(result.stderr)
+    detail = {"exitCode": code, "stderrTail": tail}
+    if code == 8:
+        raise CalpdfError(
+            "Input PDF is encrypted. Decrypt it first, for example with "
+            "'qpdf --decrypt'.",
+            ErrorCode.ENCRYPTED,
+            {**detail, "reason": "password_required"},
+        )
+    if code == 3:
+        raise CalpdfError(
+            _failure_message("ocrmypdf (missing dependency)", code, tail),
+            ErrorCode.TOOL_MISSING,
+            detail,
+        )
+    if code == 130:
+        raise CalpdfError("OCR was cancelled.", ErrorCode.TIMEOUT, detail)
+    if code == 2:
+        raise CalpdfError(
+            _failure_message("ocrmypdf (unreadable input)", code, tail),
+            ErrorCode.INVALID_PDF,
+            detail,
+        )
+    raise CalpdfError(
+        _failure_message("ocrmypdf", code, tail),
+        ErrorCode.TOOL_FAILED,
+        detail,
+    )
+
+
+def _backend_version(ocrmypdf_bin: str) -> str:
+    proc = subprocess.run(
+        [ocrmypdf_bin, "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.stdout.strip() or proc.stderr.strip() or "unknown"
+
+
+# ---------------------------------------------------------------------------
+# Text extraction
+# ---------------------------------------------------------------------------
 
 
 def read_page_text(input_pdf: Path) -> list[str]:
     """Return the existing text layer for every page, empty when there is none."""
     proc = subprocess.run(
-        ["pdftotext", str(input_pdf), "-"], capture_output=True, text=True, check=False
+        ["pdftotext", str(input_pdf), "-"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if proc.returncode != 0:
-        raise AppError(f"pdftotext failed: {proc.stderr.strip()[:200]}")
+        tail = _stderr_tail(proc.stderr)
+        raise CalpdfError(
+            _failure_message("pdftotext", proc.returncode, tail),
+            ErrorCode.TOOL_FAILED,
+            {"exitCode": proc.returncode, "stderrTail": tail},
+        )
     with pikepdf.open(input_pdf) as pdf:
         count = len(pdf.pages)
     pages = proc.stdout.split("\f")[:count]
@@ -46,42 +345,155 @@ def read_page_text(input_pdf: Path) -> list[str]:
     return pages
 
 
-def ocr_page(input_pdf: Path, page: int, dpi: int, lang: str, workdir: Path) -> str:
-    """Render one page and OCR it, returning the recognized text."""
-    prefix = workdir / f"page-{page:05d}"
-    render = subprocess.run(
-        [
-            "pdftoppm",
-            "-f",
-            str(page),
-            "-l",
-            str(page),
-            "-r",
-            str(dpi),
-            "-png",
-            "-singlefile",
-            str(input_pdf),
-            str(prefix),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+# ---------------------------------------------------------------------------
+# Single-page OCR
+# ---------------------------------------------------------------------------
+
+
+def ocr_page(
+    input_pdf: Path,
+    page: int,
+    dpi: int,
+    lang: str,
+    workdir: Path,
+    timeout: int = 0,
+) -> str:
+    """OCR one page with ocrmypdf and return the recognized text.
+
+    The page is selected with ``--pages`` and forced through OCR. The
+    temporary PDF and sidecar live in *workdir* and are left for the caller
+    to clean up.
+    """
+    _validate_input(input_pdf)
+    if dpi <= 0:
+        raise CalpdfError("--dpi must be positive.", ErrorCode.ARGUMENT)
+    if timeout < 0:
+        raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
+    ocrmypdf_bin = _require_tool("ocrmypdf", "Install OCRmyPDF to run OCR.")
+    tesseract_bin = _require_tool(
+        "tesseract", "Install Tesseract with the language data you need."
     )
-    image = prefix.with_suffix(".png")
-    if render.returncode != 0 or not image.exists():
-        raise AppError(f"pdftoppm failed on page {page}: {render.stderr.strip()[:150]}")
-    try:
-        proc = subprocess.run(
-            ["tesseract", str(image), "stdout", "-l", lang],
-            capture_output=True,
-            text=True,
-            check=False,
+    _require_tool("pdftotext", "Install Poppler for text extraction.")
+    _check_language(lang, tesseract_bin)
+    with _open_pdf(input_pdf) as pdf:
+        page_count = len(pdf.pages)
+    if not 1 <= page <= page_count:
+        raise CalpdfError(
+            f"Page {page} is outside the 1-{page_count} range.",
+            ErrorCode.ARGUMENT,
+            {"page": page, "pageCount": page_count},
         )
-    finally:
-        image.unlink(missing_ok=True)
-    if proc.returncode != 0:
-        raise AppError(f"tesseract failed on page {page}: {proc.stderr.strip()[:150]}")
-    return proc.stdout
+    workdir.mkdir(parents=True, exist_ok=True)
+    out_pdf = workdir / f"page-{page:05d}-ocr.pdf"
+    sidecar = workdir / f"page-{page:05d}.txt"
+    cmd = _ocrmypdf_command(
+        ocrmypdf_bin,
+        input_pdf,
+        out_pdf,
+        sidecar,
+        lang=lang,
+        mode=OcrMode.force.value,
+        dpi=dpi,
+        jobs=1,
+        pages=[page],
+        deskew=False,
+        rotate_pages=False,
+        clean=False,
+        remove_background=False,
+        invalidate_signatures=False,
+        timeout=timeout,
+    )
+    result = _run_command(cmd, timeout if timeout > 0 else None)
+    _raise_for_ocrmypdf(result)
+    texts = read_page_text(out_pdf)
+    return texts[page - 1] if page - 1 < len(texts) else ""
+
+
+# ---------------------------------------------------------------------------
+# The OCR pipeline
+# ---------------------------------------------------------------------------
+
+
+def _ocrmypdf_command(
+    ocrmypdf_bin: str,
+    input_pdf: Path,
+    output_pdf: Path,
+    sidecar: Path,
+    *,
+    lang: str,
+    mode: str,
+    dpi: int,
+    jobs: int,
+    pages: Optional[list[int]],
+    deskew: bool,
+    rotate_pages: bool,
+    clean: bool,
+    remove_background: bool,
+    invalidate_signatures: bool,
+    timeout: int,
+) -> list[str]:
+    cmd = [
+        ocrmypdf_bin,
+        "--language",
+        lang,
+        "--mode",
+        mode,
+        "--output-type",
+        "pdf",
+        "--sidecar",
+        str(sidecar),
+        "--jobs",
+        str(jobs),
+        "--oversample",
+        str(dpi),
+        "--max-image-mpixels",
+        str(_MAX_IMAGE_MPIXELS),
+        "--max-ocr-image-mpixels",
+        str(_MAX_OCR_IMAGE_MPIXELS),
+    ]
+    if pages:
+        cmd += ["--pages", _format_pages(pages)]
+    if deskew:
+        cmd.append("--deskew")
+    if rotate_pages:
+        cmd.append("--rotate-pages")
+    if clean:
+        cmd.append("--clean")
+    if remove_background:
+        cmd.append("--remove-background")
+    if invalidate_signatures:
+        cmd.append("--invalidate-digital-signatures")
+    if timeout > 0:
+        cmd += ["--tesseract-timeout", str(timeout)]
+    cmd += [str(input_pdf), str(output_pdf)]
+    return cmd
+
+
+def _page_source(
+    page: int,
+    selected: set[int],
+    mode: str,
+    before: str,
+    after: str,
+) -> str:
+    """Classify one page as ``text``, ``ocr`` or ``ocr-empty``.
+
+    Pages outside the requested range are never OCRed. Force mode rasterizes
+    every selected page. In skip and redo mode the before and after text
+    decide: changed text means OCR ran, unchanged non-empty text means the
+    existing layer was kept.
+    """
+    if page not in selected:
+        return _SOURCE_TEXT
+    if mode == OcrMode.force.value:
+        return _SOURCE_OCR if after.strip() else _SOURCE_OCR_EMPTY
+    if after.strip() and after != before:
+        return _SOURCE_OCR
+    if after.strip():
+        return _SOURCE_TEXT
+    if mode == OcrMode.redo.value or not before.strip():
+        return _SOURCE_OCR_EMPTY
+    return _SOURCE_TEXT
 
 
 def collect_ocr(
@@ -90,53 +502,270 @@ def collect_ocr(
     lang: str = "eng",
     force: bool = False,
     jobs: int = 2,
+    *,
+    mode: str = OcrMode.skip.value,
+    pages: Optional[str] = None,
+    deskew: bool = False,
+    rotate_pages: bool = False,
+    clean: bool = False,
+    remove_background: bool = False,
+    invalidate_signatures: bool = False,
+    pdf_output: Optional[Path] = None,
+    in_place: bool = False,
+    overwrite: bool = False,
+    timeout: int = 0,
 ) -> dict[str, Any]:
-    """OCR every page of *input_pdf* that has no text layer."""
-    validate_input_file(input_pdf, label="Input PDF")
+    """OCR *input_pdf* and return the per-page report.
+
+    Text-only mode never modifies the input. ``pdf_output`` writes the OCRed
+    PDF elsewhere, and ``in_place`` rewrites the input after keeping a ``.bak``
+    copy. ``force`` is kept for backward compatibility as ``mode="force"``.
+    """
+    input_pdf = input_pdf.expanduser()
+    _validate_input(input_pdf)
     if dpi <= 0:
-        raise AppError("--dpi must be positive.")
+        raise CalpdfError("--dpi must be positive.", ErrorCode.ARGUMENT)
     if jobs <= 0:
-        raise AppError("--jobs must be positive.")
-    for tool in ("pdftotext", "pdftoppm", "tesseract"):
-        _require(tool)
+        raise CalpdfError("--jobs must be positive.", ErrorCode.ARGUMENT)
+    if timeout < 0:
+        raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
+    if force:
+        mode = OcrMode.force.value
+    if mode not in {item.value for item in OcrMode}:
+        raise CalpdfError(
+            f"Unknown OCR mode '{mode}'. Choose skip, redo or force.",
+            ErrorCode.ARGUMENT,
+            {"mode": mode},
+        )
 
-    existing = read_page_text(input_pdf)
-    targets = [
-        index + 1 for index, text in enumerate(existing) if force or not text.strip()
-    ]
-    recognized: dict[int, str] = {}
-    if targets:
-        with (
-            tempfile.TemporaryDirectory(prefix="calpdf-ocr-") as tmp,
-            ThreadPoolExecutor(max_workers=jobs) as pool,
+    input_stat = input_pdf.stat()
+    with _open_pdf(input_pdf) as pdf:
+        page_count = len(pdf.pages)
+        signed = _has_signature(pdf)
+        tagged = "/StructTreeRoot" in pdf.Root or "/MarkInfo" in pdf.Root
+    if page_count == 0:
+        raise CalpdfError(
+            "Input PDF has no pages.",
+            ErrorCode.INVALID_PDF,
+            {"path": str(input_pdf)},
+        )
+    if signed and not invalidate_signatures:
+        raise CalpdfError(
+            "Input PDF is digitally signed. OCR would invalidate the "
+            "signature. Pass --invalidate-signatures to proceed.",
+            ErrorCode.WRITE,
+            {"path": str(input_pdf), "reason": "signed"},
+        )
+
+    selected = list(range(1, page_count + 1))
+    if pages is not None:
+        selected = _parse_page_range(pages, page_count)
+
+    if pdf_output is not None and in_place:
+        raise CalpdfError(
+            "Use either '--pdf-output' or '--in-place', not both.",
+            ErrorCode.ARGUMENT,
+        )
+    target: Optional[Path] = None
+    if in_place:
+        # Follow a symlink: the write must replace the real file, not the link.
+        target = input_pdf.resolve()
+    elif pdf_output is not None:
+        target = pdf_output.expanduser()
+        if same_path(target, input_pdf):
+            target = input_pdf.resolve()
+            in_place = True
+    if target is not None and not target.parent.is_dir():
+        raise CalpdfError(
+            f"Directory '{target.parent}' does not exist.",
+            ErrorCode.WRITE,
+            {"path": str(target)},
+        )
+    if target is not None and target.is_dir():
+        raise CalpdfError(
+            f"Output path '{target}' is a directory.",
+            ErrorCode.WRITE,
+            {"path": str(target)},
+        )
+    if target is not None and not in_place:
+        require_absent_output(target, overwrite)
+
+    ocrmypdf_bin = _require_tool("ocrmypdf", "Install OCRmyPDF to run OCR.")
+    tesseract_bin = _require_tool(
+        "tesseract", "Install Tesseract with the language data you need."
+    )
+    _require_tool("pdftotext", "Install Poppler for text extraction.")
+    _check_language(lang, tesseract_bin)
+
+    warnings: list[str] = []
+    if tagged:
+        warnings.append("Input PDF is tagged. OCR may change its structure tree.")
+    if shutil.which("gs") is None:
+        warnings.append(
+            "Ghostscript was not found. OCR may fail if ocrmypdf needs it "
+            "for rasterization."
+        )
+
+    cpu_count = os.cpu_count() or 1
+    jobs = max(1, min(jobs, cpu_count))
+
+    temp_parent = target.parent if target is not None else Path(tempfile.gettempdir())
+    _check_disk_space(temp_parent, input_stat.st_size)
+
+    temp_dir_arg = str(temp_parent) if target is not None else None
+    with tempfile.TemporaryDirectory(prefix="calpdf-ocr-", dir=temp_dir_arg) as tmp:
+        workdir = Path(tmp)
+        temp_pdf = workdir / "ocr.pdf"
+        sidecar = workdir / "sidecar.txt"
+        version = _backend_version(ocrmypdf_bin)
+
+        before = read_page_text(input_pdf)
+        cmd = _ocrmypdf_command(
+            ocrmypdf_bin,
+            input_pdf,
+            temp_pdf,
+            sidecar,
+            lang=lang,
+            mode=mode,
+            dpi=dpi,
+            jobs=jobs,
+            pages=selected if pages is not None else None,
+            deskew=deskew,
+            rotate_pages=rotate_pages,
+            clean=clean,
+            remove_background=remove_background,
+            invalidate_signatures=invalidate_signatures,
+            timeout=timeout,
+        )
+        result = _run_command(cmd, timeout if timeout > 0 else None)
+        _raise_for_ocrmypdf(result)
+        if not temp_pdf.is_file():
+            raise CalpdfError(
+                "ocrmypdf produced no output PDF.",
+                ErrorCode.TOOL_FAILED,
+                {"exitCode": result.returncode},
+            )
+        after = read_page_text(temp_pdf)
+
+        selected_set = set(selected)
+        page_text: list[dict[str, Any]] = []
+        ocr_pages: list[int] = []
+        skipped_pages: list[int] = []
+        for index in range(1, page_count + 1):
+            old = before[index - 1] if index - 1 < len(before) else ""
+            new = after[index - 1] if index - 1 < len(after) else ""
+            source = _page_source(index, selected_set, mode, old, new)
+            page_text.append({"page": index, "source": source, "text": new})
+            if source in _OCR_SOURCES:
+                ocr_pages.append(index)
+            else:
+                skipped_pages.append(index)
+
+        if ocr_pages and all(
+            not page_text[page - 1]["text"].strip() for page in ocr_pages
         ):
-            futures = {
-                pool.submit(ocr_page, input_pdf, page, dpi, lang, Path(tmp)): page
-                for page in targets
-            }
-            for future in as_completed(futures):
-                recognized[futures[future]] = future.result()
+            warnings.append(
+                "OCR produced no text on any OCRed page. Check the scan "
+                "quality and the language."
+            )
 
-    pages = []
-    for index, text in enumerate(existing, start=1):
-        if index in recognized:
-            pages.append({"page": index, "source": "ocr", "text": recognized[index]})
-        else:
-            pages.append({"page": index, "source": "text", "text": text})
+        output_path: Optional[Path] = None
+        backup: Optional[Path] = None
+        if target is not None:
+            with locked_paths(target):
+                if in_place:
+                    backup = target.with_name(target.name + ".bak")
+                    if backup.is_file():
+                        warnings.append(f"Existing backup '{backup}' was kept.")
+                    else:
+                        create_backup(target, backup)
+                try:
+                    atomic_replace(
+                        target,
+                        lambda path: shutil.copyfile(temp_pdf, path),
+                        expected_stat=input_stat if in_place else None,
+                    )
+                except OSError as exc:
+                    raise CalpdfError(
+                        f"Could not write '{target}': {message(exc)}",
+                        ErrorCode.WRITE,
+                        {"path": str(target), "reason": "io_error"},
+                    ) from exc
+            output_path = target
+
     return {
+        "schemaVersion": 1,
         "file": str(input_pdf),
-        "pages": len(existing),
-        "dpi": dpi,
+        "pages": page_count,
+        "backend": "ocrmypdf",
+        "backendVersion": version,
+        "language": lang,
         "lang": lang,
-        "ocrPages": targets,
-        "pageText": pages,
+        "mode": mode,
+        "dpi": dpi,
+        "ocrPages": ocr_pages,
+        "skippedPages": skipped_pages,
+        "pageText": page_text,
+        "output": str(output_path) if output_path is not None else None,
+        "inPlace": in_place,
+        "backup": str(backup) if backup is not None else None,
+        "warnings": warnings,
     }
+
+
+# ---------------------------------------------------------------------------
+# Output helpers
+# ---------------------------------------------------------------------------
+
+
+def render_text(result: dict[str, Any]) -> str:
+    """Render the per-page text as the human-readable report."""
+    lines: list[str] = []
+    for entry in result["pageText"]:
+        lines.append(f"===== page {entry['page']} ({entry['source']}) =====")
+        lines.append(entry["text"].rstrip())
+    return "\n".join(lines)
+
+
+def _validate_output_file(path: Path) -> None:
+    if not path.parent.is_dir():
+        raise CalpdfError(
+            f"Directory '{path.parent}' does not exist.",
+            ErrorCode.WRITE,
+            {"path": str(path)},
+        )
+    if path.is_dir():
+        raise CalpdfError(
+            f"Output path '{path}' is a directory.",
+            ErrorCode.WRITE,
+            {"path": str(path)},
+        )
+
+
+def _atomic_write_text(path: Path, data: str) -> None:
+    """Write *data* to *path* through the shared atomic replace."""
+    try:
+        atomic_write(path, lambda temp: temp.write_text(data, encoding="utf-8"))
+    except OSError as exc:
+        raise CalpdfError(
+            f"Could not write '{path}': {message(exc)}",
+            ErrorCode.WRITE,
+            {"path": str(path), "reason": "io_error"},
+        ) from exc
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
 
 
 def ocr(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
     output_file: Optional[Path] = typer.Option(
-        None, "--output", "-o", help="Output file (default: stdout)"
+        None,
+        "--output",
+        "-o",
+        help="Write the JSON report or the text output here instead of stdout.",
     ),
     fmt: OcrFormat = typer.Option(
         OcrFormat.json,
@@ -144,46 +773,118 @@ def ocr(
         "-f",
         help="Output format: 'json' (default) or 'text'.",
     ),
-    dpi: int = typer.Option(300, "--dpi", help="Render resolution in dots per inch."),
-    lang: str = typer.Option("eng", "--lang", help="Tesseract language code."),
-    force: bool = typer.Option(
-        False, "--force", help="OCR every page, even pages that already have text."
+    dpi: int = typer.Option(
+        300,
+        "--dpi",
+        help="Oversampling resolution in dots per inch (ocrmypdf --oversample).",
     ),
-    jobs: int = typer.Option(2, "--jobs", "-j", help="Pages to OCR in parallel."),
+    lang: str = typer.Option(
+        "eng",
+        "--lang",
+        "--language",
+        help="Tesseract language code, for example 'eng' or 'eng+deu'.",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="OCR every page even where text exists (same as --mode force).",
+    ),
+    jobs: int = typer.Option(
+        2, "--jobs", "-j", help="Parallel workers, clamped to the CPU count."
+    ),
+    mode: OcrMode = typer.Option(
+        OcrMode.skip,
+        "--mode",
+        help="How to treat pages that already have text: skip, redo or force.",
+    ),
+    pages: Optional[str] = typer.Option(
+        None,
+        "--pages",
+        help="Page range to OCR, for example '1-3,7' or '4-'. Default: all.",
+    ),
+    deskew: bool = typer.Option(False, "--deskew", help="Deskew pages before OCR."),
+    rotate_pages: bool = typer.Option(
+        False, "--rotate-pages", help="Detect and correct page orientation."
+    ),
+    clean: bool = typer.Option(
+        False, "--clean", help="Clean scanning noise before OCR."
+    ),
+    remove_background: bool = typer.Option(
+        False,
+        "--remove-background",
+        help="Remove gray or color backgrounds before OCR.",
+    ),
+    invalidate_signatures: bool = typer.Option(
+        False,
+        "--invalidate-signatures",
+        help="Allow OCR of a signed PDF, invalidating the signature.",
+    ),
+    pdf_output: Optional[Path] = typer.Option(
+        None, "--pdf-output", help="Write the OCRed PDF with its text layer here."
+    ),
+    in_place: bool = typer.Option(
+        False,
+        "--in-place",
+        help="Rewrite the input PDF in place, keeping a '.bak' backup.",
+    ),
+    timeout: int = typer.Option(
+        0,
+        "--timeout",
+        help=(
+            "Time limit in seconds for the OCR run, 0 for no limit. Also "
+            "passed to ocrmypdf as --tesseract-timeout."
+        ),
+    ),
+    overwrite: bool = typer.Option(
+        False,
+        "--overwrite",
+        help="Replace existing --output and --pdf-output files",
+    ),
 ) -> None:
-    """OCR pages without a text layer and write the text elsewhere.
+    """OCR pages and report per-page text, optionally writing a text-layer PDF.
 
-    The PDF is never modified. Use the output as text input for other tools,
-    such as ToC auditing or printed-contents matching.
+    The default is text-only mode: the PDF is never modified and the report
+    goes to stdout or '--output'. Use '--pdf-output' to write the OCRed PDF,
+    or '--in-place' to rewrite the input after keeping a '.bak' copy. Pages
+    are marked 'text' when their existing layer was kept, 'ocr' when OCR
+    produced text, and 'ocr-empty' when OCR ran but found nothing.
     """
     try:
-        result = collect_ocr(input_pdf, dpi=dpi, lang=lang, force=force, jobs=jobs)
+        result = collect_ocr(
+            input_pdf,
+            dpi=dpi,
+            lang=lang,
+            force=force,
+            jobs=jobs,
+            mode=mode.value,
+            pages=pages,
+            deskew=deskew,
+            rotate_pages=rotate_pages,
+            clean=clean,
+            remove_background=remove_background,
+            invalidate_signatures=invalidate_signatures,
+            pdf_output=pdf_output,
+            in_place=in_place,
+            overwrite=overwrite,
+            timeout=timeout,
+        )
         if fmt is OcrFormat.text:
-            if output_file:
-                output.warning(
-                    "--output is ignored with --format text (text is always printed "
-                    "to the terminal)."
-                )
-            for entry in result["pageText"]:
-                output.raw(f"===== page {entry['page']} ({entry['source']}) =====")
-                output.raw(entry["text"].rstrip())
+            data = render_text(result) + "\n"
         else:
-            data = json.dumps(result, indent=2, ensure_ascii=False)
-            if output_file:
-                validate_output_dir(output_file)
-                output_file.write_text(data + "\n", encoding="utf-8")
-                output.info(
-                    f"OCR text for {len(result['ocrPages'])} pages written to "
-                    f"'{output_file}'."
-                )
-            else:
-                output.raw(data)
-
+            data = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
+        if output_file:
+            _validate_output_file(output_file)
+            with locked_paths(output_file):
+                require_absent_output(output_file, overwrite)
+                _atomic_write_text(output_file, data)
+            output.info(f"OCR output written to '{output_file}'.")
+        else:
+            output.raw(data.rstrip("\n"))
+        for warning in result["warnings"]:
+            output.warning(warning)
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
-        raise typer.Exit(1) from None
+        fail(exc)
     except Exception as exc:
-        output.error(message(exc))
-        raise typer.Exit(1) from None
+        fail(AppError(message(exc)))

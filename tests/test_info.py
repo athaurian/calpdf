@@ -36,6 +36,7 @@ class TestInfoCLI:
         )
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
+        assert data["schemaVersion"] == 1
         assert data["pages"] == 5
         assert data["outline"]["total"] == 3
 

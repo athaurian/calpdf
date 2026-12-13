@@ -14,10 +14,15 @@ For in-place editing without `-o` / `--output`, see [Backup behavior](../referen
 | Option                           | Default       | Description                                                                                                                                                                                                                            |
 | :------------------------------- | :------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o`, `--output PATH`            | In place      | Write the modified PDF to `PATH` instead of overwriting the input file.                                                                                                                                                                |
+| `--overwrite`                    | Off           | Replace an existing output file.                                                                                                                                                                                                       |
 | `-m`, `--mode [replace\|insert]` | `replace`     | `replace` removes the first `--pages` pages before inserting the cover, **along with any [bookmarks](../glossary.md#outline) and internal links targeting those removed pages**. Use `insert` when page 1 is content you want to keep. |
 | `-n`, `--pages INTEGER`          | `1`           | Number of leading pages to remove in `replace` mode (1 to the PDF's page count). Ignored in `insert` mode.                                                                                                                             |
 | `--fit [match-width\|fill\|fit]` | `match-width` | How to adapt the cover image when its aspect ratio differs from the target page.                                                                                                                                                       |
 | `-d`, `--dpi INTEGER`            | `300`         | Raster resolution (`72–1200` [DPI](../glossary.md#dpi)) used to render the cover at the target page size.                                                                                                                              |
+| `--from-backup`                  | Off           | Read `book.pdf.bak` as the source instead of the current PDF.                                                                                                                                    |
+| `--invalidate-signatures`        | Off           | Write to a digitally signed PDF, invalidating its signatures.                                                                                                                                    |
+
+In-place runs read the current PDF and keep `.bak` as a recovery copy. Pass `--from-backup` to start from the unmodified backup instead.
 
 ## Fit modes and page sizing
 

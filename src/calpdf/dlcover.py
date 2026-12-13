@@ -5,8 +5,13 @@ from typing import Optional
 import requests
 import typer
 
-from calpdf.common import AppError, message, validate_output_dir
-from calpdf import output
+from calpdf.common import (
+    AppError,
+    locked_paths,
+    require_absent_output,
+    validate_output_dir,
+)
+from calpdf import errors, output
 
 URL_CHAIN: list[tuple[str, str]] = [
     ("Amazon SCRM", "https://m.media-amazon.com/images/P/{id}.01.MAIN._SCRM_.jpg"),
@@ -15,9 +20,8 @@ URL_CHAIN: list[tuple[str, str]] = [
     ("OL OLID", "https://covers.openlibrary.org/b/olid/{id}-L.jpg?default=false"),
 ]
 
-MIN_SIZE = 1024  # bytes; anything smaller is likely a placeholder
+MIN_SIZE = 1024  # bytes, anything smaller is treated as a placeholder
 
-# JPEG files start with FF D8 FF. PNG files start with 89 50 4E 47.
 _IMAGE_SIGNATURES: list[tuple[str, bytes]] = [
     ("JPEG", b"\xff\xd8\xff"),
     ("PNG", b"\x89PNG"),
@@ -51,7 +55,10 @@ def _detected_format(data: bytes) -> Optional[str]:
 
 
 def download_cover(
-    book_id: str, output_path: Path, use_detected_extension: bool = False
+    book_id: str,
+    output_path: Path,
+    use_detected_extension: bool = False,
+    overwrite: bool = False,
 ) -> Path:
     """Download a cover image for *book_id*, trying each source in order.
 
@@ -97,7 +104,9 @@ def download_cover(
                 output_path = output_path.with_suffix(".jpg")
             elif fmt == "PNG":
                 output_path = output_path.with_suffix(".png")
-        output_path.write_bytes(content)
+        with locked_paths(output_path):
+            require_absent_output(output_path, overwrite, label="Cover output")
+            output_path.write_bytes(content)
         output.success(f"Downloaded {fmt} cover ({content_length:,} bytes).")
         output.detail(f"Saved as: {output_path}")
         return output_path
@@ -116,6 +125,9 @@ def main(
         "-o",
         help="Output file path (default: <BOOK_ID>_cover.jpg or .png)",
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
 ) -> None:
     """Download a cover image for a book by ASIN, ISBN, or Open Library ID."""
     try:
@@ -126,12 +138,13 @@ def main(
             book_id,
             target,
             use_detected_extension=output_file is None,
+            overwrite=overwrite,
         )
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

@@ -25,15 +25,15 @@ _quiet: bool = False
 
 
 # ---------------------------------------------------------------------------
-# Global configuration. Call configure() once from the CLI callback.
+# Global configuration
 # ---------------------------------------------------------------------------
 
 
 def configure(*, quiet: bool = False, no_color: bool = False) -> None:
     """Apply global output settings.
 
-    Must be called before any output helpers are used (typically from the
-    top-level typer callback).
+    Must be called before any output helper is used, typically from the
+    top-level typer callback.
     """
     global _quiet, _out, _err
 
@@ -68,12 +68,12 @@ def success(text: str) -> None:
 
 
 def warning(text: str) -> None:
-    """Print a warning to stderr; warnings are always shown."""
+    """Print a warning to stderr. Warnings are always shown."""
     _err.print(f"Warning: {text}", style="warning")
 
 
 def error(text: str) -> None:
-    """Print an error to stderr; errors are always shown."""
+    """Print an error to stderr. Errors are always shown."""
     _err.print(f"Error: {text}", style="error")
 
 
@@ -85,8 +85,8 @@ def error(text: str) -> None:
 def format_size(num_bytes: int) -> str:
     """Format *num_bytes* as bytes, KB, or MB.
 
-    The units are 1024-based, and match the ones that ``info`` prints, so two
-    commands never disagree about the size of the same file.
+    The 1024-based units match the ones ``info`` prints, so commands never
+    disagree about the size of the same file.
     """
     if num_bytes < 1024:
         return f"{num_bytes} bytes"
@@ -115,14 +115,14 @@ def format_size_change(before: int, after: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Structured output. Use it for data that may be piped.
+# Structured output for machine-readable data
 # ---------------------------------------------------------------------------
 
 
 def raw(text: str) -> None:
-    """Write raw unformatted output to stdout (never suppressed, never styled).
+    """Write raw unformatted output to stdout, never suppressed or styled.
 
-    Use for machine-readable data like JSON that may be piped.
+    Use it for machine-readable data such as JSON.
     """
     sys.stdout.write(text)
     if not text.endswith("\n"):

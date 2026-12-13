@@ -15,6 +15,7 @@ calpdf export-toc book.pdf --format tree
 | Option                        | Default | Description                                                                       |
 | :---------------------------- | :------ | :-------------------------------------------------------------------------------- |
 | `-o`, `--output PATH`         | stdout  | Write JSON output to `PATH`. Ignored with a warning when `--format tree` is used. |
+| `--overwrite`                 | Off     | Replace an existing output file.                                                  |
 | `-f`, `--format [json\|tree]` | `json`  | Output format. `apply-toc` consumes the `json` form.                              |
 
 ## Page numbers and broken bookmarks

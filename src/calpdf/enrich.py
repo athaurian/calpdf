@@ -25,10 +25,10 @@ from typing import Any, Optional
 import pikepdf
 import typer
 
-from calpdf import confidence, output
+from calpdf import confidence, errors, output
 from calpdf.common import (
     AppError,
-    message,
+    guarded_output,
     validate_input_file,
     validate_output_dir,
 )
@@ -197,13 +197,9 @@ def _pdf_digest(input_pdf: Path) -> str:
     """Return a content digest of *input_pdf*.
 
     The digest is the SHA-256 of the first and last 64 KiB plus one 64 KiB
-    slice at the middle of the file, so it ignores the path and the file
-    timestamps. A moved or restored copy of the same PDF keeps its cache
-    entries, while a changed header, trailer or interior slice misses. The
-    head and tail windows are read without overlapping, so a file smaller
-    than two windows is hashed in full. On files only slightly larger than
-    two windows the middle slice can overlap them, which costs nothing but a
-    repeated read.
+    slice at the middle, so it ignores the path and the file timestamps. A
+    moved or restored copy keeps its cache entries, while a changed header,
+    trailer or interior slice misses.
     """
     size = input_pdf.stat().st_size
     digest = hashlib.sha256()
@@ -694,12 +690,10 @@ def score_toc_page(text: str, allow_ranges: bool = True) -> dict[str, Any]:
 def _toc_page_qualifies(score: dict[str, Any], reject_lists: bool = False) -> bool:
     """Apply the entry-density and alignment thresholds for a ToC page.
 
-    Alignment is the strongest signal, but some ToCs drop the aligned number
-    column entirely. A very dense page of numbered lines is accepted without
-    it. With *reject_lists* a page whose header names a list of plates,
-    illustrations, figures, tables, maps, diagrams, an index or errata is
-    rejected even when it scores like a ToC, because those lists are
-    geometrically identical.
+    Alignment is the strongest signal, but a very dense page of numbered
+    lines is accepted without it. With *reject_lists* a page headed by a
+    non-ToC list is rejected even when it scores like a ToC, because those
+    lists are geometrically identical.
     """
     if reject_lists and score.get("listHeader"):
         return False
@@ -797,13 +791,11 @@ def _toc_continuation(
     """True when *text* looks like a later page of the same printed ToC.
 
     A ``Contents`` running header is enough when the page has at least one
-    entry. Without it the page must still be dense and its page numbers must
-    continue the previous ones, so a chapter's own contents list is not
-    swallowed. A page that opens a body section or a non-ToC list, or that
-    reads like an index, never continues a ToC. One roman-to-arabic reset of
-    the page numbers is allowed, and the returned flag records whether it was
-    consumed. With *reject_lists* a page headed by a list of plates or
-    figures never continues a ToC.
+    entry. Without it the page must stay dense and continue the previous
+    page numbers, so a chapter's own contents list is not swallowed. A page
+    that opens a body section or a non-ToC list, or reads like an index,
+    never continues a ToC. One roman-to-arabic reset is allowed, and the
+    returned flag records whether it was consumed.
     """
     if _body_opener_header(text):
         return False, reset_used
@@ -936,8 +928,7 @@ def _group_spans_by_line(spans: list[Span]) -> list[list[Span]]:
     ``_merge_lines`` buckets by ``round(top / 2)``, which is tuned for the
     text runs of ``pdftohtml``. Word boxes from ``pdftotext -bbox`` carry the
     baseline jitter of OCR, so neighbouring words of one line can land in
-    different buckets. Here a word joins the nearest recent group whose
-    vertical extent overlaps its own by at least half of the shorter height.
+    different buckets.
     """
     words = sorted(spans, key=lambda span: (span.top, span.left))
     groups: list[list[Span]] = []
@@ -1766,11 +1757,11 @@ def _assign_levels(
 ) -> list[TocEntry]:
     """Assign nesting levels from numbering prefixes and indentation.
 
-    Consistent numbering prefixes are authoritative because they encode the
-    hierarchy directly. Otherwise the indentation clusters are used. A second
-    global pass then maps signature classes to one depth across the whole ToC
-    and repairs the sequence with tree invariants. When that pass finds no
-    global skeleton, the local result is kept unchanged.
+    Consistent numbering prefixes win because they encode the hierarchy
+    directly, otherwise the indentation clusters are used. A global pass
+    then maps signature classes to one depth across the whole ToC and
+    repairs the sequence with tree invariants, keeping the local result
+    when it finds no global skeleton.
     """
     indents = sorted({entry.indent for entry in entries})
     clusters: list[list[int]] = []
@@ -2253,8 +2244,8 @@ def snap_entries_to_lines(
                 "title": entry.title,
                 "pageNumber": page,
                 "level": level,
-                # Provisional only: the provenance pass below replaces it
-                # with the calibrated tier value.
+                # Provisional only: the calibration pass below replaces it
+                # with the tier value.
                 "confidence": round(score * page_score, 4),
                 "evidence": {
                     "printedPage": entry.printed,
@@ -2592,18 +2583,14 @@ def recover_dropped_entries(
 ) -> list[dict[str, Any]]:
     """Recover printed-ToC records that the confidence gate would drop.
 
-    A dropped printed-ToC record is recovered only when all three locks hold:
-    its target page is corroborated (a direct mapping, or a unique monotonic
-    interpolation between confirmed sibling anchors), its significant title
-    tokens are confirmed verbatim on that page, and it does not duplicate an
-    already kept entry on the same page. A recovered record takes its parsed
-    printed-ToC level when one exists, otherwise one level below the deeper of
-    its bracket anchors. Recovered records are raised to at least 0.8 and
-    tagged with a ``recovery`` evidence block. Every other record is returned
-    unchanged.
-
-    Nothing is recovered when *min_confidence* is above 0.8, because the
-    raised confidence would still be pruned.
+    A record is recovered only when three locks hold: its target page is
+    corroborated (a direct mapping, or a unique monotonic interpolation
+    between confirmed sibling anchors), its significant title tokens are
+    confirmed verbatim on that page, and it does not duplicate a kept entry
+    on the same page. A recovered record takes its parsed printed-ToC level
+    when one exists, otherwise one level below the deeper bracket anchor,
+    is raised to at least 0.8, and carries a ``recovery`` evidence block.
+    Nothing is recovered when *min_confidence* is above 0.8.
     """
     if min_confidence > _RECOVERY_CONFIDENCE:
         return records
@@ -2722,7 +2709,7 @@ def _dedupe_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Provenance-tiered confidence
+# Confidence tiers
 # ---------------------------------------------------------------------------
 
 _HEADING_LABEL = re.compile(
@@ -2902,10 +2889,9 @@ def _heading_records(
     prefix taking precedence when it fits within max_depth. One heading per
     page and level is kept, the highest scoring one.
 
-    When *digital* is true the headings come from span typography, so a tier
-    at book cadence can reach the ``heading_cohort_digital`` provenance tier.
-    Text-only fallback headings from a degenerate document are capped by
-    their numbered-run regularity instead.
+    When *digital* is true the headings come from span typography and a tier
+    at book cadence can reach ``heading_cohort_digital``. Text-only fallback
+    headings are capped by numbered-run regularity instead.
     """
     tiers = _major_heading_levels(headings, max_depth, first_body_page)
     size_counts = Counter(round(heading.size, 1) for heading in headings)
@@ -4172,6 +4158,9 @@ def enrich_toc(
         "--cache-dir",
         help="Directory for cached extraction results (default: user cache dir).",
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
 ) -> None:
     """Propose a table of contents for a PDF from its own content.
 
@@ -4204,7 +4193,9 @@ def enrich_toc(
             data = json.dumps(result["entries"], indent=2, ensure_ascii=False)
             if output_file:
                 validate_output_dir(output_file)
-                output_file.write_text(data + "\n", encoding="utf-8")
+                with guarded_output(output_file, overwrite) as target:
+                    assert target is not None
+                    target.write_text(data + "\n", encoding="utf-8")
                 output.info(
                     f"Wrote {count_toc_entries(result['entries'])} proposed "
                     f"entries to '{output_file}'."
@@ -4217,8 +4208,8 @@ def enrich_toc(
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

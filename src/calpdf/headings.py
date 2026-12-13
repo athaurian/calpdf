@@ -204,10 +204,9 @@ def text_heading_candidates(
     """Extract heading candidates from line text instead of font typography.
 
     Used when span font information is degenerate, as in OCR text layers.
-    Running margins (a repeated line with its page number ignored), dotted ToC
-    lines and bare page numbers are excluded, and up to two following all-caps
-    lines are joined to the title so a heading split over several lines stays
-    whole.
+    Running margins, dotted ToC lines and bare page numbers are excluded, and
+    up to two following all-caps lines are joined so a heading split over
+    several lines stays whole.
     """
     repeated = _repeated_text_margins(page_texts)
     seen: set[tuple[int, str]] = set()
@@ -316,14 +315,13 @@ def _title_in_page(wanted: str, page: str) -> bool:
 def _heading_validated(title: str, page_text: str) -> bool:
     """True when *title* can be found in the extracted text of its page.
 
-    A heading span is only trusted when the page text agrees with it. The
-    plain normalized comparison covers letter-spaced titles and a leading
+    The plain normalized comparison covers letter-spaced titles and a leading
     half of a long title when pdftotext reorders columns. A second comparison
-    normalizes both sides for matching: NFKC folds ligatures and typographic
-    punctuation, hyphenated line breaks are joined, and arabic, roman and
-    English-word numbers are made equivalent. On the page side English number
-    words convert only at line starts or after structural keywords, so prose
-    such as ``in one case`` cannot confirm a numbered heading.
+    folds ligatures and typographic punctuation, joins hyphenated line breaks,
+    and makes arabic, roman and English-word numbers equivalent. On the page
+    side English number words convert only at line starts or after structural
+    keywords, so prose such as ``in one case`` cannot confirm a numbered
+    heading.
     """
     page = _normalize_title(page_text)
     wanted = _normalize_title(title)

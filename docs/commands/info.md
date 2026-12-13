@@ -13,3 +13,32 @@ calpdf info book.pdf --format json -o info.json
 | :---------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-f`, `--format [text\|json]` | `text`  | `text` prints a summary with the first five page sizes plus the count of remaining pages. `json` outputs machine-readable metadata including individual dimensions for every page. |
 | `-o`, `--output PATH`         | stdout  | Write JSON output to `PATH`. Has no effect (and prints a warning) when `--format text` is active.                                                                                  |
+| `--overwrite`                 | Off     | Replace an existing output file.                                                                                                                                                   |
+
+## Output
+
+With `--format json`, one object is printed:
+
+```json
+{
+  "schemaVersion": 1,
+  "file": "book.pdf",
+  "pages": 404,
+  "version": "1.7",
+  "sizeBytes": 12345678,
+  "outline": { "topLevel": 12, "total": 37 },
+  "pagesDetail": [
+    { "number": 1, "width": 612.0, "height": 792.0, "rotate": 0 }
+  ]
+}
+```
+
+| Field         | Meaning                                                       |
+| :------------ | :------------------------------------------------------------ |
+| `file`        | Input path.                                                   |
+| `pages`       | Page count.                                                   |
+| `version`     | PDF specification version.                                    |
+| `sizeBytes`   | File size in bytes.                                           |
+| `outline`     | Bookmark counts: `topLevel` entries and `total` entries in the whole tree. |
+| `pagesDetail` | One entry per page with the MediaBox size after rotation and the rotation angle. |
+

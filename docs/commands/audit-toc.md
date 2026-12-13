@@ -29,9 +29,47 @@ Directories are searched recursively. Files below `--min-coverage` are flagged (
 | :---------------------------- | :------ | :--------------------------------------------------------------------------------------------------------------- |
 | `-f`, `--format [text\|json]` | `text`  | `text` prints a ranked table of flagged files. `json` outputs every file with a summary block.                   |
 | `-o`, `--output PATH`         | stdout  | Write JSON output to `PATH`. Has no effect (and prints a warning) when `--format text` is active.                |
+| `--overwrite`                 | Off     | Replace an existing output file.                                                                                 |
 | `--min-coverage FLOAT`        | `0.15`  | Flag files whose bookmarked pages cover less than this fraction (0-1, for example 0.15 for 15%) of the document. |
 | `--all`                       | off     | List every PDF in text output instead of only the flagged ones.                                                  |
 | `-j`, `--jobs INTEGER`        | `1`     | Number of PDFs audited in parallel processes.                                                                    |
+
+## Output
+
+With `--format json`, one object is printed:
+
+```json
+{
+  "schemaVersion": 1,
+  "summary": {
+    "files": 1,
+    "belowThreshold": 1,
+    "errors": 0,
+    "medianCoverage": 0.0594,
+    "medianPer100Pages": 9.16,
+    "threshold": 0.15
+  },
+  "files": [
+    {
+      "file": "book.pdf",
+      "pages": 404,
+      "sizeBytes": 12345678,
+      "outline": { "topLevel": 12, "total": 37, "maxDepth": 3 },
+      "targets": 37,
+      "uniqueTargets": 24,
+      "coverage": 0.0594,
+      "per100Pages": 9.16,
+      "firstTarget": 1,
+      "lastTarget": 390,
+      "maxGap": 120,
+      "medianGap": 5,
+      "belowThreshold": true
+    }
+  ]
+}
+```
+
+Each readable file carries the metrics from the table above plus `sizeBytes`, `firstTarget`, `lastTarget`, `medianGap`, and `belowThreshold`. A file that cannot be audited is recorded as `{"file": ..., "error": ...}`, and the summary counts it under `errors`. Median fields are `null` when no file was readable.
 
 ## Related
 

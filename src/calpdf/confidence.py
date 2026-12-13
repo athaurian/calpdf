@@ -1,11 +1,10 @@
 """Provenance-tiered confidence for enriched ToC entries.
 
-The old model mixed every entry on one linear score, ``0.6 * title +
-0.3 * page + 0.1 * level``, and added path floors of ``0.8`` on the snap and
-heading paths. Measured on the corpora, that score is not ordinal across
-paths: snap entries below ``0.2`` were 57 percent correct while heading
-entries at ``0.6`` to ``0.8`` were 0.5 to 1 percent correct. A single
-threshold therefore cannot separate the two populations.
+The old model mixed every entry on one linear score and added path floors on
+the snap and heading paths. That score is not ordinal across paths: measured
+on the corpora, snap entries below ``0.2`` were 57 percent correct while
+heading entries at ``0.6`` to ``0.8`` were 0.5 to 1 percent correct, so one
+threshold cannot separate the populations.
 
 This module separates provenance first and calibrates inside each tier
 second. The tier names describe where an entry's page evidence came from:

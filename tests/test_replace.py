@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import json
 import pikepdf
 import pytest
 from typer.testing import CliRunner
@@ -20,6 +21,13 @@ from calpdf.replace import (
 )
 
 runner = CliRunner()
+
+
+def _envelope(text: str) -> dict:
+    for line in reversed(text.strip().splitlines()):
+        if line.strip().startswith("{"):
+            return json.loads(line)
+    raise AssertionError(f"no JSON envelope in output: {text!r}")
 
 
 class TestLoadImageRgb:
@@ -121,7 +129,7 @@ class TestValidate:
             dpi=300,
             fit_mode=FitMode.match_width,
         )
-        with pytest.raises(AppError, match="Neither"):
+        with pytest.raises(AppError, match="not found"):
             validate(job)
 
     def test_missing_image(self, sample_pdf: Path, tmp_path: Path):
@@ -205,6 +213,44 @@ class TestReplaceCoverCLI:
         with pikepdf.open(out) as pdf:
             assert len(pdf.pages) == 4  # inserted 1 into 3
 
+    def test_refuses_an_existing_output(
+        self, sample_pdf: Path, sample_jpeg: Path, tmp_path: Path
+    ):
+        out = tmp_path / "output.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app,
+            ["replace-cover", str(sample_pdf), str(sample_jpeg), "-o", str(out)],
+        )
+
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert "--overwrite" in result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_overwrites_with_the_flag(
+        self, sample_pdf: Path, sample_jpeg: Path, tmp_path: Path
+    ):
+        out = tmp_path / "output.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app,
+            [
+                "replace-cover",
+                str(sample_pdf),
+                str(sample_jpeg),
+                "-o",
+                str(out),
+                "--overwrite",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        with pikepdf.open(out) as pdf:
+            assert len(pdf.pages) == 3
+
     def test_in_place(self, sample_pdf: Path, sample_jpeg: Path):
         result = runner.invoke(
             app,
@@ -215,6 +261,98 @@ class TestReplaceCoverCLI:
         bak = sample_pdf.with_name(sample_pdf.name + ".bak")
         assert bak.exists()
         assert "backup" in result.output.lower()
+
+    def test_in_place_reads_the_current_pdf_by_default(
+        self, sample_pdf: Path, sample_jpeg: Path
+    ):
+        # A stale backup with one page must not replace the three-page PDF.
+        bak = sample_pdf.with_name(sample_pdf.name + ".bak")
+        with pikepdf.open(sample_pdf) as pdf:
+            pdf.pages.remove(pdf.pages[1])
+            pdf.pages.remove(pdf.pages[1])
+            pdf.save(bak)
+
+        result = runner.invoke(
+            app, ["replace-cover", str(sample_pdf), str(sample_jpeg)]
+        )
+
+        assert result.exit_code == 0, result.stdout
+        with pikepdf.open(sample_pdf) as pdf:
+            assert len(pdf.pages) == 3
+
+    def test_from_backup_reads_the_backup(self, sample_pdf: Path, sample_jpeg: Path):
+        bak = sample_pdf.with_name(sample_pdf.name + ".bak")
+        with pikepdf.open(sample_pdf) as pdf:
+            pdf.pages.remove(pdf.pages[1])
+            pdf.pages.remove(pdf.pages[1])
+            pdf.save(bak)
+
+        result = runner.invoke(
+            app,
+            ["replace-cover", str(sample_pdf), str(sample_jpeg), "--from-backup"],
+        )
+
+        assert result.exit_code == 0, result.stdout
+        with pikepdf.open(sample_pdf) as pdf:
+            assert len(pdf.pages) == 1
+
+    def test_in_place_follows_a_symlink(self, sample_pdf: Path, sample_jpeg: Path):
+        link = sample_pdf.with_name("link.pdf")
+        link.symlink_to(sample_pdf)
+
+        result = runner.invoke(app, ["replace-cover", str(link), str(sample_jpeg)])
+
+        assert result.exit_code == 0, result.stdout
+        assert link.is_symlink()
+        assert not sample_pdf.with_name("link.pdf.bak").exists()
+        assert sample_pdf.with_name(sample_pdf.name + ".bak").exists()
+        with pikepdf.open(sample_pdf) as pdf:
+            assert len(pdf.pages) == 3
+
+    def test_missing_pdf_with_backup_suggests_restore(
+        self, sample_pdf: Path, sample_jpeg: Path
+    ):
+        bak = sample_pdf.with_name(sample_pdf.name + ".bak")
+        sample_pdf.rename(bak)
+
+        result = runner.invoke(
+            app, ["replace-cover", str(sample_pdf), str(sample_jpeg)]
+        )
+
+        assert result.exit_code == 1
+        assert "restore" in result.output.lower()
+
+    def test_signed_input_is_refused(
+        self, signed_pdf: Path, sample_jpeg: Path, tmp_path: Path
+    ):
+        out = tmp_path / "out.pdf"
+
+        result = runner.invoke(
+            app,
+            [
+                "--json-errors",
+                "replace-cover",
+                str(signed_pdf),
+                str(sample_jpeg),
+                "-o",
+                str(out),
+            ],
+        )
+
+        assert result.exit_code == 1
+        payload = _envelope(result.output)
+        assert payload["error"]["code"] == "CALPDF-E007"
+        assert payload["error"]["detail"]["reason"] == "signed"
+        assert not out.exists()
+
+    def test_signed_input_leaves_no_backup(self, signed_pdf: Path, sample_jpeg: Path):
+        result = runner.invoke(
+            app, ["replace-cover", str(signed_pdf), str(sample_jpeg)]
+        )
+
+        assert result.exit_code == 1
+        assert "digitally signed" in result.output
+        assert not signed_pdf.with_name("signed.pdf.bak").exists()
 
     def test_swapped_arguments(
         self, sample_pdf: Path, sample_jpeg: Path, tmp_path: Path

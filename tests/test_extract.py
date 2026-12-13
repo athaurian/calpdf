@@ -25,7 +25,7 @@ class TestExtractCoverCLI:
     def test_extract_to_output(self, sample_jpeg: Path, tmp_path: Path):
         pdf = tmp_path / "book.pdf"
         _make_pdf_with_image(pdf, sample_jpeg)
-        out = tmp_path / "cover.jpg"
+        out = tmp_path / "extracted.jpg"
         result = runner.invoke(app, ["extract-cover", str(pdf), "-o", str(out)])
         assert result.exit_code == 0, result.output
         assert out.exists()
@@ -42,6 +42,33 @@ class TestExtractCoverCLI:
         result = runner.invoke(app, ["extract-cover", str(pdf)])
         assert result.exit_code == 0, result.output
         assert (tmp_path / "book_cover.jpg").exists()
+
+    def test_refuses_an_existing_output(self, sample_jpeg: Path, tmp_path: Path):
+        pdf = tmp_path / "book.pdf"
+        _make_pdf_with_image(pdf, sample_jpeg)
+        out = tmp_path / "extracted.jpg"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(app, ["extract-cover", str(pdf), "-o", str(out)])
+
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert "--overwrite" in result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_overwrites_with_the_flag(self, sample_jpeg: Path, tmp_path: Path):
+        pdf = tmp_path / "book.pdf"
+        _make_pdf_with_image(pdf, sample_jpeg)
+        out = tmp_path / "extracted.jpg"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app, ["extract-cover", str(pdf), "-o", str(out), "--overwrite"]
+        )
+
+        assert result.exit_code == 0, result.output
+        with Image.open(out) as img:
+            assert img.width > 0
 
     def test_extract_raw(self, sample_jpeg: Path, tmp_path: Path):
         pdf = tmp_path / "book.pdf"

@@ -18,7 +18,7 @@ calpdf link-refs book.pdf --dry-run
 calpdf link-refs book.pdf --in-place
 ```
 
-With `--in-place`, a re-run reads from the [`.bak` baseline](../glossary.md#bak-baseline). See [Backup behavior](../reference/backup-behavior.md) for the shared [in-place](../glossary.md#in-place-command) backup rules.
+With `--in-place`, a re-run reads the current PDF and keeps `.bak` as a recovery copy. Pass `--from-backup` to read the [`.bak` baseline](../glossary.md#bak-baseline) instead. See [Backup behavior](../reference/backup-behavior.md) for the shared [in-place](../glossary.md#in-place-command) backup rules.
 
 ## Requirements
 
@@ -87,16 +87,21 @@ which keeps a table of contents from turning into a page full of links.
 | Option                        | Default    | Description                                                                                                     |
 | :---------------------------- | :--------- | :-------------------------------------------------------------------------------------------------------------- |
 | `-o`, `--output PATH`         | none       | Write the annotated PDF to `PATH`                                                                               |
+| `--overwrite`                 | Off        | Replace an existing output file.                                                                                |
 | `--in-place`                  | off        | Annotate the input PDF, keeping a `.bak` backup                                                                 |
+| `--from-backup`               | off        | Read the `.bak` backup as the source instead of the current PDF                                                 |
 | `--dry-run`                   | off        | Report the links without writing a PDF                                                                          |
 | `-f`, `--format [json\|text]` | `json`     | `json` is machine-readable, `text` is a readable report                                                         |
-| `--max-links INTEGER`         | `500`      | Maximum number of link annotations to keep                                                                      |
-| `--pages INTEGER`             | `30`       | Leading-page window searched for ToC-like [front matter](../glossary.md#front-matter)                           |
+| `--max-links INTEGER`         | `500`      | Maximum number of link annotations to keep. Must not be negative, and `0` keeps none.                           |
+| `--pages INTEGER`             | `30`       | Leading-page window searched for ToC-like [front matter](../glossary.md#front-matter). Must be positive.        |
 | `--no-cache`                  | off        | Disable the extraction cache for page text and spans                                                            |
 | `--cache-dir PATH`            | user cache | Store extraction artifacts in `PATH` instead of the default (see [`enrich-toc` caching](enrich-toc.md#caching)) |
+| `--invalidate-signatures`     | off        | Write to a digitally signed PDF, invalidating its signatures                                                    |
 
 One of `--output`, `--in-place` or `--dry-run` is required, which keeps the
-command from modifying a file by accident.
+command from modifying a file by accident. A digitally signed input is refused
+before the output file is written, because new annotations invalidate the
+signature. Pass `--invalidate-signatures` to write despite the invalidation.
 
 ## Output
 

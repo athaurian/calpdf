@@ -24,4 +24,4 @@ To avoid saving broken placeholders, `dl-cover` skips HTTP errors, non-JPEG/PNG 
 ## Output naming and `--output`
 
 - **Default filename:** Validates the identifier (ASCII letters, digits, and dashes only), then appends `_cover.jpg` or `_cover.png` based on the image's actual header bytes.
-- **`-o`, `--output PATH`:** Writes the downloaded bytes directly to `PATH` without transcoding. Make sure the extension you choose matches the downloaded format (most sources return JPEG).
+- **`-o`, `--output PATH`:** Writes the downloaded bytes directly to `PATH` without transcoding, and keeps an existing file unless `--overwrite` is passed. Make sure the extension matches the downloaded format (most sources return JPEG).

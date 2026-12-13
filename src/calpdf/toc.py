@@ -1,5 +1,5 @@
 import json
-import tempfile
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
@@ -9,19 +9,40 @@ import typer
 
 from calpdf.common import (
     AppError,
+    atomic_replace,
     ensure_backup,
+    locked_paths,
     message,
     normalize_paths,
+    require_absent_output,
     same_path,
     validate_input_file,
     validate_output_dir,
+    warn_about_recovery,
 )
-from calpdf import output
+from calpdf import document, errors, output
+from calpdf.errors import CalpdfError, ErrorCode
 
 
 class TocFormat(str, Enum):
     json = "json"
     tree = "tree"
+
+
+class ApplyFormat(str, Enum):
+    text = "text"
+    json = "json"
+
+
+@dataclass(frozen=True)
+class TocWriteResult:
+    """What one ToC write changed."""
+
+    pages: int
+    bookmarks: int
+    output_file: Path
+    backup_file: Optional[Path]
+    in_place: bool
 
 
 # ---------------------------------------------------------------------------
@@ -181,61 +202,99 @@ def extract_outline(
 # Validation
 # ---------------------------------------------------------------------------
 
+# Readers and PDF writers degrade badly on a bookmark tree far deeper than
+# this, and a real ToC never nests that far.
+MAX_TOC_DEPTH = 10
 
-def validate_toc(data: Any, total_pages: int, path: str = "root") -> list[str]:
-    errors: list[str] = []
+
+def validate_toc_issues(
+    data: Any, total_pages: int, path: str = "root", depth: int = 1
+) -> list[dict[str, str]]:
+    """Return one record per ToC problem, with the entry path and message.
+
+    *depth* is the nesting level of the entries in *data*: top-level entries
+    are depth 1, and a child of a depth-10 entry would be depth 11 and is
+    rejected against :data:`MAX_TOC_DEPTH`.
+    """
+    issues: list[dict[str, str]] = []
+
+    def add(entry_path: str, text: str) -> None:
+        issues.append({"path": entry_path, "message": f"{entry_path}: {text}"})
 
     if not isinstance(data, list):
-        errors.append(f"{path}: expected a list, got {type(data).__name__}")
-        return errors
+        add(path, f"expected a list, got {type(data).__name__}")
+        return issues
 
     for i, entry in enumerate(data):
         prefix = f"{path}[{i}]"
 
         if not isinstance(entry, dict):
-            errors.append(f"{prefix}: expected an object, got {type(entry).__name__}")
+            add(prefix, f"expected an object, got {type(entry).__name__}")
+            continue
+
+        if depth > MAX_TOC_DEPTH:
+            add(
+                prefix,
+                f"nesting depth {depth} exceeds the maximum of {MAX_TOC_DEPTH}",
+            )
             continue
 
         if "title" not in entry:
-            errors.append(f"{prefix}: missing 'title'")
+            add(prefix, "missing 'title'")
         elif not isinstance(entry["title"], str):
-            errors.append(
-                f"{prefix}.title: expected a string, "
-                f"got {type(entry['title']).__name__}"
+            add(
+                f"{prefix}.title",
+                f"expected a string, got {type(entry['title']).__name__}",
             )
         elif not entry["title"].strip():
-            errors.append(f"{prefix}.title: must not be empty")
+            add(f"{prefix}.title", "must not be empty")
 
         if "pageNumber" not in entry:
-            errors.append(f"{prefix}: missing 'pageNumber'")
+            add(prefix, "missing 'pageNumber'")
         elif not isinstance(entry["pageNumber"], int):
-            errors.append(
-                f"{prefix}.pageNumber: expected an integer, "
-                f"got {type(entry['pageNumber']).__name__}"
+            add(
+                f"{prefix}.pageNumber",
+                f"expected an integer, got {type(entry['pageNumber']).__name__}",
             )
         elif entry["pageNumber"] < 1:
-            errors.append(
-                f"{prefix}.pageNumber: must be >= 1, got {entry['pageNumber']}"
+            add(
+                f"{prefix}.pageNumber",
+                f"must be >= 1, got {entry['pageNumber']}",
             )
         elif entry["pageNumber"] > total_pages:
-            errors.append(
-                f"{prefix}.pageNumber: {entry['pageNumber']} exceeds "
-                f"total pages ({total_pages})"
+            add(
+                f"{prefix}.pageNumber",
+                f"{entry['pageNumber']} exceeds total pages ({total_pages})",
             )
 
         if "children" not in entry:
-            errors.append(f"{prefix}: missing 'children'")
+            add(prefix, "missing 'children'")
         elif not isinstance(entry["children"], list):
-            errors.append(
-                f"{prefix}.children: expected a list, "
-                f"got {type(entry['children']).__name__}"
+            add(
+                f"{prefix}.children",
+                f"expected a list, got {type(entry['children']).__name__}",
             )
         else:
-            errors.extend(
-                validate_toc(entry["children"], total_pages, f"{prefix}.children")
+            issues.extend(
+                validate_toc_issues(
+                    entry["children"],
+                    total_pages,
+                    f"{prefix}.children",
+                    depth + 1,
+                )
             )
 
-    return errors
+    return issues
+
+
+def validate_toc(
+    data: Any, total_pages: int, path: str = "root", depth: int = 1
+) -> list[str]:
+    """Return one message per ToC problem."""
+    return [
+        issue["message"]
+        for issue in validate_toc_issues(data, total_pages, path, depth)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -270,12 +329,16 @@ def count_toc_entries(entries: list[dict]) -> int:
 # ---------------------------------------------------------------------------
 
 
-class TocValidationError(AppError):
+class TocValidationError(CalpdfError):
     """Raised when a ToC fails validation, with one message per problem."""
 
-    def __init__(self, errors: list[str]):
-        super().__init__("\n".join(errors))
-        self.errors = errors
+    def __init__(self, issues: list[dict[str, str]]):
+        self.issues = issues
+        self.errors = [issue["message"] for issue in issues]
+        detail: dict[str, Any] = {"errors": self.errors}
+        if issues:
+            detail["path"] = issues[0]["path"]
+        super().__init__("\n".join(self.errors), ErrorCode.VALIDATION, detail)
 
 
 def read_toc_from_pdf(pdf: pikepdf.Pdf) -> list[dict[str, Any]]:
@@ -285,10 +348,44 @@ def read_toc_from_pdf(pdf: pikepdf.Pdf) -> list[dict[str, Any]]:
         return extract_outline(outline.root, pdf, page_map)
 
 
+def _refuse_signed(pdf: pikepdf.Pdf, path: Path, invalidate_signatures: bool) -> None:
+    """Refuse to modify a signed PDF unless the caller opted in."""
+    names = document.signature_names(pdf)
+    if not names or invalidate_signatures:
+        return
+    raise CalpdfError(
+        f"'{path}' is digitally signed ({', '.join(names)}). Applying a ToC "
+        "invalidates the signature. Pass --invalidate-signatures to proceed "
+        "anyway.",
+        ErrorCode.WRITE,
+        {"path": str(path), "reason": "signed", "signatures": names},
+    )
+
+
+def _open_pdf(path: Path) -> pikepdf.Pdf:
+    """Open *path*, mapping encryption and parse failures to coded errors."""
+    try:
+        pdf = pikepdf.open(path)
+    except pikepdf.PasswordError as exc:
+        raise CalpdfError(
+            f"'{path}' is encrypted. Decrypt it before reading its bookmarks.",
+            ErrorCode.ENCRYPTED,
+            {"path": str(path), "reason": "password_required"},
+        ) from exc
+    except pikepdf.PdfError as exc:
+        raise CalpdfError(
+            f"Could not read '{path}': {message(exc)}",
+            ErrorCode.INVALID_PDF,
+            {"path": str(path)},
+        ) from exc
+    warn_about_recovery(pdf)
+    return pdf
+
+
 def read_toc(input_pdf: Path) -> list[dict[str, Any]]:
     """Read the PDF outline as a list of ToC entries."""
     validate_input_file(input_pdf, label="Input PDF")
-    with pikepdf.open(input_pdf) as pdf:
+    with _open_pdf(input_pdf) as pdf:
         return read_toc_from_pdf(pdf)
 
 
@@ -298,21 +395,34 @@ def read_toc_file(toc_file: Path) -> Any:
     try:
         raw_text = toc_file.read_text(encoding="utf-8")
     except Exception as exc:
-        raise AppError(f"Could not read '{toc_file}': {message(exc)}") from exc
+        raise AppError(
+            f"Could not read '{toc_file}': {message(exc)}",
+            ErrorCode.INPUT,
+            {"path": str(toc_file)},
+        ) from exc
     try:
         return json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        raise AppError(f"Invalid JSON in '{toc_file}': {exc}") from exc
+        raise AppError(
+            f"Invalid JSON in '{toc_file}': {exc}",
+            ErrorCode.VALIDATION,
+            {"path": str(toc_file)},
+        ) from exc
 
 
-def write_toc(
-    input_pdf: Path,
-    entries: list[dict[str, Any]],
-    output_pdf: Optional[Path] = None,
-) -> int:
-    """Replace the PDF outline with *entries* and return the bookmark count."""
+def _toc_target(
+    input_pdf: Path, output_pdf: Optional[Path], overwrite: bool = False
+) -> tuple[Path, Optional[Path], Path, bool]:
+    """Resolve and validate the output, backup and source paths for a ToC.
+
+    Returns ``(output_file, backup_file, source_file, in_place)``. The source
+    is the current file for an in-place write, never a leftover ``.bak``: the
+    backup is the pristine recovery copy, or a second in-place run would
+    discard the first run's result.
+    """
     if output_pdf is None or same_path(input_pdf, output_pdf):
-        out_file, backup_file = normalize_paths(input_pdf)
+        # Follow a symlink: the write must replace the real file, not the link.
+        out_file, backup_file = normalize_paths(input_pdf.resolve())
         in_place = True
     else:
         out_file = output_pdf
@@ -325,39 +435,109 @@ def write_toc(
             raise AppError(
                 f"Input PDF '{out_file}' not found. A backup exists at "
                 f"'{backup_file}'. Restore it first with "
-                f"`calpdf restore '{out_file}'`."
+                f"`calpdf restore '{out_file}'`.",
+                ErrorCode.INPUT,
+                {"path": str(out_file), "reason": "missing"},
             )
     validate_input_file(input_pdf, label="Input PDF")
     validate_output_dir(out_file)
+    require_absent_output(None if in_place else out_file, overwrite)
 
-    # Always edit the current file. A leftover .bak is the pristine recovery
-    # copy, never the source, or a second in-place run would discard the
-    # first run's result.
     source = out_file if in_place else input_pdf
+    return out_file, backup_file, source, in_place
 
-    with pikepdf.open(source) as pdf:
+
+def plan_toc(
+    input_pdf: Path,
+    entries: list[dict[str, Any]],
+    output_pdf: Optional[Path] = None,
+    *,
+    overwrite: bool = False,
+    invalidate_signatures: bool = False,
+) -> tuple[int, int, Path, Optional[Path], bool]:
+    """Validate *entries* against the target document without writing.
+
+    Returns ``(total_pages, bookmark_count, output_file, backup_file,
+    in_place)``. An empty *entries* list is valid and plans an outline clear.
+    Raises :class:`TocValidationError` for invalid entries and
+    :class:`AppError` for an unusable input or output path.
+    """
+    out_file, backup_file, source, in_place = _toc_target(
+        input_pdf, output_pdf, overwrite
+    )
+    with _open_pdf(source) as pdf:
+        _refuse_signed(pdf, source, invalidate_signatures)
         total_pages = len(pdf.pages)
         if total_pages == 0:
             raise AppError("Input PDF has no pages.")
-        errors = validate_toc(entries, total_pages)
-        if errors:
-            raise TocValidationError(errors)
+        issues = validate_toc_issues(entries, total_pages)
+        if issues:
+            raise TocValidationError(issues)
+    return total_pages, count_toc_entries(entries), out_file, backup_file, in_place
+
+
+def write_toc_result(
+    input_pdf: Path,
+    entries: list[dict[str, Any]],
+    output_pdf: Optional[Path] = None,
+    *,
+    overwrite: bool = False,
+    invalidate_signatures: bool = False,
+) -> TocWriteResult:
+    """Replace the PDF outline with *entries* and report what was written.
+
+    An empty *entries* list clears the outline.
+    """
+    out_file, backup_file, source, in_place = _toc_target(
+        input_pdf, output_pdf, overwrite
+    )
+
+    with locked_paths(source, None if in_place else out_file), _open_pdf(source) as pdf:
+        _refuse_signed(pdf, source, invalidate_signatures)
+        expected = out_file.stat() if in_place else None
+        total_pages = len(pdf.pages)
+        if total_pages == 0:
+            raise AppError("Input PDF has no pages.")
+        issues = validate_toc_issues(entries, total_pages)
+        if issues:
+            raise TocValidationError(issues)
 
         if in_place:
             assert backup_file is not None
             if not backup_file.is_file():
                 ensure_backup(out_file, backup_file)
 
-        with tempfile.TemporaryDirectory(dir=str(out_file.parent)) as tmp:
-            temp_output = Path(tmp) / out_file.name
-            with pdf.open_outline() as outline:
-                outline.root.clear()
-                for item in build_outline_items(pdf, entries):
-                    outline.root.append(item)
-            pdf.save(temp_output)
-            temp_output.replace(out_file)
+        with pdf.open_outline() as outline:
+            outline.root.clear()
+            for item in build_outline_items(pdf, entries):
+                outline.root.append(item)
+        atomic_replace(out_file, lambda path: pdf.save(path), expected_stat=expected)
 
-    return count_toc_entries(entries)
+    return TocWriteResult(
+        pages=total_pages,
+        bookmarks=count_toc_entries(entries),
+        output_file=out_file,
+        backup_file=backup_file if in_place else None,
+        in_place=in_place,
+    )
+
+
+def write_toc(
+    input_pdf: Path,
+    entries: list[dict[str, Any]],
+    output_pdf: Optional[Path] = None,
+    *,
+    overwrite: bool = False,
+    invalidate_signatures: bool = False,
+) -> int:
+    """Replace the PDF outline with *entries* and return the bookmark count."""
+    return write_toc_result(
+        input_pdf,
+        entries,
+        output_pdf,
+        overwrite=overwrite,
+        invalidate_signatures=invalidate_signatures,
+    ).bookmarks
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +562,9 @@ def export_toc(
             "'tree' (human-readable)."
         ),
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
 ) -> None:
     """Export the PDF's table of contents (bookmarks) to JSON or a tree view."""
     try:
@@ -398,7 +581,9 @@ def export_toc(
             json_str = json.dumps(toc, indent=2, ensure_ascii=False)
             if output_file:
                 validate_output_dir(output_file)
-                output_file.write_text(json_str, encoding="utf-8")
+                with locked_paths(output_file):
+                    require_absent_output(output_file, overwrite)
+                    output_file.write_text(json_str, encoding="utf-8")
                 output.info(
                     f"Exported {len(toc)} top-level entries to '{output_file}'."
                 )
@@ -408,10 +593,10 @@ def export_toc(
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
 
 
@@ -424,34 +609,123 @@ def apply_toc(
         "-o",
         help="Write to this path instead of replacing the input file in place",
     ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help=(
+            "Validate the ToC against the document and report what would "
+            "change without writing the PDF"
+        ),
+    ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
+    invalidate_signatures: bool = typer.Option(
+        False,
+        "--invalidate-signatures",
+        help="Allow writing to a digitally signed PDF, invalidating its signatures.",
+    ),
+    fmt: ApplyFormat = typer.Option(
+        ApplyFormat.text,
+        "--format",
+        "-f",
+        help="Output format: 'text' (default) or 'json'.",
+    ),
 ) -> None:
     """Apply a JSON table of contents to the PDF, replacing any existing bookmarks.
 
-    The PDF's page labels (e.g. roman numerals for front matter) are not modified.
+    An empty JSON list clears the outline. The PDF's page labels (e.g. roman
+    numerals for front matter) are not modified.
     """
     try:
         entries = read_toc_file(toc_file)
-        count = write_toc(input_pdf, entries, output_pdf)
 
-        if output_pdf is None or same_path(input_pdf, output_pdf):
-            out_file, backup_file = normalize_paths(input_pdf)
-            backup_note = f" (backup: '{backup_file}')"
+        if dry_run:
+            total_pages, count, out_file, backup_file, in_place = plan_toc(
+                input_pdf,
+                entries,
+                output_pdf,
+                overwrite=overwrite,
+                invalidate_signatures=invalidate_signatures,
+            )
+            payload = {
+                "schemaVersion": 1,
+                "file": str(input_pdf),
+                "output": str(out_file),
+                "inPlace": in_place,
+                "backup": str(backup_file) if in_place and backup_file else None,
+                "pages": total_pages,
+                "bookmarks": count,
+                "cleared": count == 0,
+                "dryRun": True,
+                "warnings": [],
+            }
+            if fmt == ApplyFormat.json:
+                output.raw(json.dumps(payload, indent=2, ensure_ascii=False))
+                return
+            output.info("Dry run: no file was written.")
+            target = f"'{out_file}'"
+            if in_place and backup_file is not None:
+                target += f" (backup: '{backup_file}')"
+            output.info(f"Target: {target}, {total_pages} pages.")
+            if count:
+                output.detail(
+                    f"Validated {count} bookmarks ({len(entries)} top-level), "
+                    f"all within pages 1-{total_pages}."
+                )
+            else:
+                output.detail(
+                    "The ToC is empty: applying it would clear the outline "
+                    "(remove all bookmarks)."
+                )
+            return
+
+        result = write_toc_result(
+            input_pdf,
+            entries,
+            output_pdf,
+            overwrite=overwrite,
+            invalidate_signatures=invalidate_signatures,
+        )
+        payload = {
+            "schemaVersion": 1,
+            "file": str(input_pdf),
+            "output": str(result.output_file),
+            "inPlace": result.in_place,
+            "backup": str(result.backup_file) if result.backup_file else None,
+            "pages": result.pages,
+            "bookmarks": result.bookmarks,
+            "cleared": result.bookmarks == 0,
+            "dryRun": False,
+            "warnings": [],
+        }
+        if fmt == ApplyFormat.json:
+            output.raw(json.dumps(payload, indent=2, ensure_ascii=False))
+            return
+
+        backup_note = f" (backup: '{result.backup_file}')" if result.backup_file else ""
+        if result.bookmarks:
+            output.success(
+                f"Success: Applied ToC to '{result.output_file}'{backup_note}."
+            )
+            output.detail(f"{result.bookmarks} bookmarks ({len(entries)} top-level).")
         else:
-            out_file = output_pdf
-            backup_note = ""
-
-        output.success(f"Success: Applied ToC to '{out_file}'{backup_note}.")
-        output.detail(f"{count} bookmarks ({len(entries)} top-level).")
+            output.success(
+                f"Success: Cleared the outline of '{result.output_file}'{backup_note}."
+            )
 
     except typer.Exit:
         raise
     except TocValidationError as exc:
-        for err in exc.errors:
-            output.error(err)
+        if errors.json_errors_enabled():
+            errors.emit(exc)
+        else:
+            for err in exc.errors:
+                output.error(err)
         raise typer.Exit(1) from None
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

@@ -1,44 +1,96 @@
 # `ocr`
 
-Extracts text from PDF pages that have no [text layer](../glossary.md#text-layer),
-using `pdftoppm` to render the page and `tesseract` to run
-[OCR](../glossary.md#ocr) on it. The PDF is never modified. The command writes
-the extracted text as JSON or plain text and never embeds a text layer into the
-PDF, so commands that read embedded text, such as
-[`enrich-toc`](enrich-toc.md#scanned-books-and-ocr-text-layers) and
-[`link-refs`](link-refs.md), do not consume its output directly.
+Runs [OCR](../glossary.md#ocr) on a PDF with `ocrmypdf` and reports the text of
+every page. The default is text-only mode, which never modifies the input. Use
+`--pdf-output` or `--in-place` to write a PDF with an embedded
+[text layer](../glossary.md#text-layer).
 
 ```bash
-# OCR every page without a text layer, JSON to stdout
+# OCR pages without a text layer, JSON report to stdout
 calpdf ocr scanned-book.pdf
 
-# Write the per-page text to a file
+# Write the per-page report to a file
 calpdf ocr scanned-book.pdf -o pages.json
 
 # Human-readable output for a quick look
 calpdf ocr scanned-book.pdf --format text
 
-# Re-OCR everything, for example after changing the language
-calpdf ocr scanned-book.pdf --force --lang deu
+# Re-OCR a mixed document, only the first 20 pages
+calpdf ocr mixed.pdf --mode force --pages 1-20
+
+# Write a searchable PDF
+calpdf ocr scanned-book.pdf --pdf-output searchable.pdf
+
+# Rewrite the input and keep scanned-book.pdf.bak
+calpdf ocr scanned-book.pdf --in-place
 ```
 
 ## Requirements
 
-`poppler` (`pdftotext`, `pdftoppm`) and `tesseract` must be on `PATH`. The command
-reports which one is missing instead of failing obscurely. Tesseract
-[language data](../glossary.md#language-data) is installed separately, and the
-language code is passed through with `--lang`.
+| Tool        | Purpose                                                                                |
+| :---------- | :------------------------------------------------------------------------------------- |
+| `ocrmypdf`  | Text-layer creation, page preprocessing and OCR orchestration                          |
+| `tesseract` | Recognition engine, with the [language data](../glossary.md#language-data) you request |
+| `pdftotext` | Per-page text extraction from the input and the OCRed PDF                              |
+| `gs`        | Optional. Ghostscript is used for rasterization when available                         |
+
+The command reports the missing tool by name instead of failing obscurely.
+Requested languages are checked against `tesseract --list-langs`, and the error
+lists the languages that are installed.
+
+## Mechanism
+
+1. Validation covers the input file, the page range, the required tools, the
+   language data, and free disk space. Encrypted input is refused, and signed
+   input is refused unless `--invalidate-signatures` is set.
+2. `ocrmypdf` writes a temporary PDF with the text layer plus a sidecar text
+   file.
+3. `pdftotext` reads the temporary PDF, so every page has exactly one text
+   entry even when `ocrmypdf` skips pages.
+4. The text before and after OCR is compared per page, and each page is marked
+   `text`, `ocr`, or `ocr-empty`.
+5. In text-only mode the temporary PDF is deleted. In write mode it is
+   installed atomically, and an in-place write keeps the original as `.bak`.
+
+## Modes
+
+| Mode    | Behavior                                                                                   |
+| :------ | :----------------------------------------------------------------------------------------- |
+| `skip`  | Default. Keep pages that already have text and OCR only pages without it                   |
+| `redo`  | Remove a hidden OCR layer, keep visible text, and OCR the raster content again             |
+| `force` | Rasterize every page and OCR it, keeping links. `--force` is the old spelling of this mode |
+
+## Page ranges
+
+`--pages` accepts `N` (one page), `N-M` (a range), `N-` (through the last page),
+comma-separated tokens such as `1-3,7`, and `end` for the last page. A zero
+page, a reversed range or a page past the document is rejected with
+`CALPDF-E002`.
 
 ## Options
 
-| Option                        | Default | Description                                                                        |
-| :---------------------------- | :------ | :--------------------------------------------------------------------------------- |
-| `-o`, `--output PATH`         | stdout  | Write JSON output to `PATH`. Ignored with a warning for `--format text`            |
-| `-f`, `--format [json\|text]` | `json`  | Output format                                                                      |
-| `--dpi INTEGER`               | `300`   | Render resolution in [DPI](../glossary.md#dpi). Higher is slower and more accurate |
-| `--lang TEXT`                 | `eng`   | Tesseract language code                                                            |
-| `--force`                     | off     | OCR every page, even pages that already have text                                  |
-| `-j`, `--jobs INTEGER`        | `2`     | Pages to OCR in parallel                                                           |
+| Option                        | Default | Description                                                                            |
+| :---------------------------- | :------ | :------------------------------------------------------------------------------------- |
+| `-o`, `--output PATH`         | stdout  | Write the JSON report or the text output to `PATH`                                     |
+| `--overwrite`                 | Off     | Replace an existing output file.                                                       |
+| `-f`, `--format [json\|text]` | `json`  | Output format                                                                          |
+| `--dpi INTEGER`               | `300`   | Oversampling resolution, passed to `ocrmypdf --oversample`                             |
+| `--lang`, `--language TEXT`   | `eng`   | Tesseract language code, for example `eng` or `eng+deu`                                |
+| `--mode [skip\|redo\|force]`  | `skip`  | How to treat pages that already have text                                              |
+| `--pages TEXT`                | all     | Page range to OCR                                                                      |
+| `-j`, `--jobs INTEGER`        | `2`     | Parallel workers, clamped to the CPU count                                             |
+| `--deskew`                    | off     | Deskew pages before OCR                                                                |
+| `--rotate-pages`              | off     | Detect and correct page orientation                                                    |
+| `--clean`                     | off     | Clean scanning noise before OCR                                                        |
+| `--remove-background`         | off     | Remove gray or color backgrounds                                                       |
+| `--invalidate-signatures`     | off     | OCR a signed PDF anyway, invalidating the signature                                    |
+| `--pdf-output PATH`           | none    | Write the OCRed PDF here                                                               |
+| `--in-place`                  | off     | Rewrite the input PDF, keeping a `.bak` backup                                         |
+| `--timeout INTEGER`           | `0`     | Time limit in seconds, `0` for no limit. Also passed as `ocrmypdf --tesseract-timeout` |
+| `--force`                     | off     | Deprecated. Same as `--mode force`                                                     |
+
+Use either `--pdf-output` or `--in-place`, not both. `--pdf-output` equal to the
+input path is treated as an in-place write.
 
 ## Output
 
@@ -47,25 +99,67 @@ abridged in the example below.
 
 ```json
 {
-  "file": "scanned-book.pdf",
-  "pages": 320,
-  "dpi": 300,
+  "schemaVersion": 1,
+  "file": "mixed.pdf",
+  "pages": 3,
+  "backend": "ocrmypdf",
+  "backendVersion": "17.15.1",
+  "language": "eng",
   "lang": "eng",
-  "ocrPages": [1, 2, 3, 7],
+  "mode": "skip",
+  "dpi": 300,
+  "ocrPages": [2, 3],
+  "skippedPages": [1],
   "pageText": [
-    { "page": 1, "source": "ocr", "text": "Contents\n1 Introduction 1" },
-    { "page": 4, "source": "text", "text": "Already has a text layer" }
-  ]
+    { "page": 1, "source": "text", "text": "Already has a text layer" },
+    { "page": 2, "source": "ocr", "text": "Scanned page text" }
+  ],
+  "output": null,
+  "inPlace": false,
+  "backup": null,
+  "warnings": []
 }
 ```
 
-- `ocrPages` lists the pages that were rendered and recognized
-- `source` is `ocr` for recognized pages and `text` for pages whose existing text
-  layer was kept
+- `source` is `text` when the existing layer was kept, `ocr` when OCR produced
+  text, and `ocr-empty` when OCR ran but found nothing
+- `ocrPages` lists pages marked `ocr` or `ocr-empty`
+- `skippedPages` lists the remaining pages, including pages outside `--pages`
+- `output` is the written PDF path, or `null` in text-only mode
+- `inPlace` is `true` when the input was rewritten, and `backup` is then the
+  `.bak` path
+- `warnings` carries non-fatal notes such as a tagged input or an existing
+  backup that was kept
+- `lang` is kept for compatibility and equals `language`
 
 Text output prints each page under a `===== page N (source) =====` marker.
 
+## Write mode
+
+With `--pdf-output`, the OCRed PDF is written to the new path and the input is
+left unchanged. With `--in-place`, the original is copied to `<name>.bak` first
+if no backup exists, and the new PDF replaces the input atomically. An existing
+`.bak` is never overwritten.
+
+Signed input is refused with `CALPDF-E007` because OCR invalidates the
+signature. Pass `--invalidate-signatures` to proceed anyway.
+
+## Errors
+
+| Code          | Condition                                                               |
+| :------------ | :---------------------------------------------------------------------- |
+| `CALPDF-E001` | Input file missing                                                      |
+| `CALPDF-E002` | Invalid page range or argument                                          |
+| `CALPDF-E003` | Unreadable or zero-page PDF                                             |
+| `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt`                 |
+| `CALPDF-E005` | `ocrmypdf`, `tesseract`, or `pdftotext` missing                         |
+| `CALPDF-E006` | Missing language data or a non-zero `ocrmypdf` exit, with a stderr tail |
+| `CALPDF-E007` | Signed input, insufficient disk space, or a failed write                |
+| `CALPDF-E009` | Timeout. The process group is killed and nothing is written             |
+
 ## Related
 
-The output feeds ToC work. [`audit-toc`](audit-toc.md) ranks bookmark coverage, and
-the recognized text can validate entries exported with [`export-toc`](export-toc.md).
+The report feeds ToC work. [`audit-toc`](audit-toc.md) ranks bookmark coverage,
+and the recognized text can validate entries exported with
+[`export-toc`](export-toc.md). [`link-refs`](link-refs.md) reads the text layer
+written by `--pdf-output` or `--in-place`.

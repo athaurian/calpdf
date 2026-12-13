@@ -34,6 +34,7 @@ tool is missing instead of failing obscurely.
 | Option                        | Default    | Description                                                                                        |
 | :---------------------------- | :--------- | :------------------------------------------------------------------------------------------------- |
 | `-o`, `--output PATH`         | stdout     | Write output to `PATH`. Ignored with a warning for `--format text`                                 |
+| `--overwrite`                 | Off        | Replace an existing output file.                                                                   |
 | `-f`, `--format [json\|text]` | `json`     | `json` is apply-toc compatible, `text` is a readable report                                        |
 | `--only-missing`              | off        | Keep the existing [outline](../glossary.md#outline) and add only entries it does not already cover |
 | `--merge-tolerance INTEGER`   | `2`        | Page slack for deciding an entry is already covered by the outline                                 |
@@ -104,7 +105,8 @@ with less reliable provenance.
 With `--only-missing`, existing entries are kept and rebuilt in page order.
 Existing entries without a page target are dropped because `apply-toc` requires
 an integer page. `--merge-tolerance` sets the number of pages of slack that count
-as already covered, and `0` requires the exact page.
+as already covered, and `0` requires the exact page. The value must be zero or
+positive.
 
 ## Caching
 

@@ -14,7 +14,7 @@ Switching out of Calibre to a terminal just to swap a cover or fix a [bookmark t
 | **Cover**    | [`calpdf replace-cover`](commands/replace-cover.md) and [`calpdf set-cover`](commands/replace-cover.md#download-and-apply-in-one-step) |
 | **Contents** | [`calpdf export-toc`](commands/export-toc.md) and [`calpdf apply-toc`](commands/apply-toc.md)                                          |
 | **Optimize** | [`calpdf optimize`](commands/optimize.md)                                                                                              |
-| **Backup**   | [`calpdf restore`](reference/backup-behavior.md#original-pdf-restore)                                                                  |
+| **Backup**   | [`calpdf restore`](commands/restore.md)                                                                                                |
 
 <figure class="screenshot">
   <img src="https://raw.githubusercontent.com/athaurian/calibre-calpdf/main/docs/screenshots/info.png" alt="The CalPDF dialog on the Info tab, showing pages, page size, file size, version, and backup status.">

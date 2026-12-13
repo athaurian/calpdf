@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 from dataclasses import dataclass
 from enum import Enum
@@ -10,17 +11,21 @@ import typer
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from calpdf.common import (
+    atomic_replace,
+    locked_paths,
+    require_absent_output,
     AppError,
+    ErrorCode,
     detect_swap,
     ensure_backup,
-    message,
     normalize_paths,
     same_path,
     validate_input_file,
     validate_output_dir,
+    warn_about_stale_backup,
 )
 from calpdf.prune import remove_targets_that_would_dangle
-from calpdf import output
+from calpdf import document, errors, output
 
 
 class Mode(str, Enum):
@@ -43,6 +48,8 @@ class Job:
     pages: int
     dpi: int
     fit_mode: FitMode
+    overwrite: bool = False
+    invalidate_signatures: bool = False
 
     @property
     def in_place(self) -> bool:
@@ -64,14 +71,7 @@ class PageGeometry:
 
 
 def validate(job: Job) -> None:
-    if not job.input_pdf.is_file():
-        if job.in_place:
-            output_file, backup_file = normalize_paths(job.input_pdf)
-            if not backup_file.is_file() and not output_file.is_file():
-                raise AppError(f"Neither '{output_file}' nor '{backup_file}' found.")
-        else:
-            raise AppError(f"File '{job.input_pdf}' not found.")
-
+    validate_input_file(job.input_pdf, label="Input PDF")
     validate_input_file(job.image_path, label="Image file")
 
     if job.mode == Mode.replace and job.pages < 1:
@@ -81,6 +81,8 @@ def validate(job: Job) -> None:
         raise AppError("--dpi must be between 72 and 1200.")
 
     validate_output_dir(job.target_pdf)
+    if not job.in_place:
+        require_absent_output(job.target_pdf, job.overwrite)
 
 
 def _get_inheritable_page_value(page_obj, key: str):
@@ -132,10 +134,9 @@ def target_page_geometry(pdf: pikepdf.Pdf, mode: Mode, pages: int) -> PageGeomet
     if len(pdf.pages) == 0:
         raise AppError("Input PDF has no pages.")
 
-    # Sample the first page that will remain after the replaced pages are
-    # removed, so the cover matches the body page size. When every page is
-    # being replaced there is no remaining page to sample, so fall back to
-    # the last existing page instead of failing.
+    # Sample the first page that remains after the replacement so the cover
+    # matches the body page size. When every page is replaced, fall back to the
+    # last existing page instead of failing.
     idx = min(pages, len(pdf.pages) - 1) if mode == Mode.replace else 0
 
     page = pdf.pages[idx]
@@ -195,7 +196,7 @@ def _try_passthrough_jpeg(
             if (img.format or "").upper() != "JPEG":
                 return None
             if img.mode != "RGB":
-                return None  # grayscale/CMYK needs conversion
+                return None  # grayscale or CMYK requires conversion
             if img.size != (pixel_w, pixel_h):
                 return None
             orientation = img.getexif().get(0x0112)
@@ -330,12 +331,22 @@ def rewrite_pdf(
     pages: int,
     dpi: int,
     fit_mode: FitMode,
+    invalidate_signatures: bool = False,
+    expected_stat: Optional[os.stat_result] = None,
 ) -> None:
     with tempfile.TemporaryDirectory(dir=str(target_pdf.parent)) as tmp:
         workdir = Path(tmp)
-        temp_output = workdir / target_pdf.name
 
         with pikepdf.open(source_pdf) as pdf:
+            signed = document.signature_names(pdf)
+            if signed and not invalidate_signatures:
+                raise AppError(
+                    f"'{source_pdf}' is digitally signed ({', '.join(signed)}). "
+                    "Writing a cover invalidates the signature. Pass "
+                    "--invalidate-signatures to proceed anyway.",
+                    ErrorCode.WRITE,
+                    {"path": str(source_pdf), "reason": "signed"},
+                )
             geometry = target_page_geometry(pdf, mode, pages)
             cover_pdf = build_cover_pdf(
                 image_path=image_path,
@@ -345,25 +356,52 @@ def rewrite_pdf(
                 fit_mode=fit_mode,
             )
             apply_cover(pdf, cover_pdf, mode, pages)
-            pdf.save(temp_output)
+            atomic_replace(
+                target_pdf, lambda path: pdf.save(path), expected_stat=expected_stat
+            )
 
-        temp_output.replace(target_pdf)
         with pikepdf.open(target_pdf) as verify:
             if len(verify.pages) == 0:
                 raise AppError(f"Verification failed: '{target_pdf}' has no pages.")
 
 
-def rewrite_in_place(job: Job) -> Path:
-    output_file, backup_file = normalize_paths(job.input_pdf)
+def _refuse_signed_pdf(path: Path, invalidate_signatures: bool) -> None:
+    """Refuse a signed source before any backup is created."""
+    with pikepdf.open(path) as pdf:
+        signed = document.signature_names(pdf)
+    if signed and not invalidate_signatures:
+        raise AppError(
+            f"'{path}' is digitally signed ({', '.join(signed)}). "
+            "Writing a cover invalidates the signature. Pass "
+            "--invalidate-signatures to proceed anyway.",
+            ErrorCode.WRITE,
+            {"path": str(path), "reason": "signed"},
+        )
+
+
+def rewrite_in_place(job: Job, *, from_backup: bool = False) -> Path:
+    # Follow a symlink: the write must replace the real file, not the link.
+    output_file, backup_file = normalize_paths(job.input_pdf.resolve())
+    precheck = backup_file if from_backup and backup_file.is_file() else output_file
+    if precheck.is_file():
+        _refuse_signed_pdf(precheck, job.invalidate_signatures)
     ensure_backup(output_file, backup_file)
+    expected = output_file.stat()
+    source = backup_file
+    if from_backup:
+        warn_about_stale_backup(output_file, backup_file)
+    else:
+        source = output_file
     rewrite_pdf(
-        backup_file,
+        source,
         job.image_path,
         output_file,
         job.mode,
         job.pages,
         job.dpi,
         job.fit_mode,
+        invalidate_signatures=job.invalidate_signatures,
+        expected_stat=expected,
     )
     return backup_file
 
@@ -377,6 +415,7 @@ def rewrite_to_output(job: Job) -> None:
         job.pages,
         job.dpi,
         job.fit_mode,
+        invalidate_signatures=job.invalidate_signatures,
     )
 
 
@@ -387,7 +426,7 @@ def success_text(job: Job, backup_file: Optional[Path] = None) -> str:
         else f"replaced {job.pages} page(s) with image"
     )
     if job.in_place:
-        output_file, _ = normalize_paths(job.input_pdf)
+        output_file, _ = normalize_paths(job.input_pdf.resolve())
         verb, target = "Updated", output_file
     else:
         verb, target = "Created", job.target_pdf
@@ -397,14 +436,15 @@ def success_text(job: Job, backup_file: Optional[Path] = None) -> str:
     return text
 
 
-def run(job: Job) -> None:
+def run(job: Job, *, from_backup: bool = False) -> None:
     validate(job)
-    if job.in_place:
-        backup_file = rewrite_in_place(job)
-        output.success(success_text(job, backup_file))
-    else:
-        rewrite_to_output(job)
-        output.success(success_text(job))
+    with locked_paths(job.target_pdf):
+        if job.in_place:
+            backup_file = rewrite_in_place(job, from_backup=from_backup)
+            output.success(success_text(job, backup_file))
+        else:
+            rewrite_to_output(job)
+            output.success(success_text(job))
 
 
 def main(
@@ -446,6 +486,19 @@ def main(
             "'fit' letterboxes to fit within the exact body page size."
         ),
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
+    from_backup: bool = typer.Option(
+        False,
+        "--from-backup",
+        help="Read the '.bak' backup as the source instead of the current PDF",
+    ),
+    invalidate_signatures: bool = typer.Option(
+        False,
+        "--invalidate-signatures",
+        help="Allow writing to a digitally signed PDF, invalidating its signatures.",
+    ),
 ) -> None:
     """Replace or prepend a cover image in a PDF."""
     swap_msg = detect_swap(input_pdf, image_path)
@@ -460,16 +513,18 @@ def main(
         pages=n_pages,
         dpi=dpi,
         fit_mode=fit_mode,
+        overwrite=overwrite,
+        invalidate_signatures=invalidate_signatures,
     )
     try:
-        run(job)
+        run(job, from_backup=from_backup)
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
 
 
@@ -513,18 +568,27 @@ def set_cover(
             "'fit' letterboxes to fit within the exact body page size."
         ),
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
+    from_backup: bool = typer.Option(
+        False,
+        "--from-backup",
+        help="Read the '.bak' backup as the source instead of the current PDF",
+    ),
+    invalidate_signatures: bool = typer.Option(
+        False,
+        "--invalidate-signatures",
+        help="Allow writing to a digitally signed PDF, invalidating its signatures.",
+    ),
 ) -> None:
     """Download a cover and apply it to a PDF in one step."""
     from calpdf.dlcover import download_cover, validate_book_id
 
     try:
         validate_book_id(book_id)
-        if output_pdf is None or same_path(input_pdf, output_pdf):
-            output_file, backup_file = normalize_paths(input_pdf)
-            if not output_file.is_file() and not backup_file.is_file():
-                raise AppError(f"Neither '{output_file}' nor '{backup_file}' found.")
-        else:
-            validate_input_file(input_pdf, label="Input PDF")
+        validate_input_file(input_pdf, label="Input PDF")
+        if output_pdf is not None and not same_path(input_pdf, output_pdf):
             validate_output_dir(output_pdf)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -538,13 +602,15 @@ def set_cover(
                 pages=n_pages,
                 dpi=dpi,
                 fit_mode=fit_mode,
+                overwrite=overwrite,
+                invalidate_signatures=invalidate_signatures,
             )
-            run(job)
+            run(job, from_backup=from_backup)
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

@@ -1,0 +1,95 @@
+# `capabilities`
+
+Reports the machine-readable contract that front ends such as the OpenCode
+pdf-tools plugin use to discover what this `calpdf` build can do. It prints one
+JSON object and never reads or writes a PDF.
+
+```bash
+calpdf capabilities --format json
+```
+
+## Output
+
+| Field           | Meaning                                                                                                                               |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion` | Contract version. A front end must reject any value it does not recognize.                                                            |
+| `calpdfVersion` | Installed package version.                                                                                                            |
+| `commands`      | Every registered CLI command name, in alphabetical order.                                                                             |
+| `features`      | Capability flags derived from the commands each feature requires.                                                                     |
+| `externalTools` | Versions of `ocrmypdf`, `tesseract`, `qpdf`, `pdftotext`, `pdftohtml`, and `gs`, or `null` when a tool is missing or its version cannot be parsed. |
+
+## Options
+
+| Option | Default | Meaning |
+| :--- | :--- | :--- |
+| `-f`, `--format` | `json` | Output format. The contract defines `json` only. |
+
+### Feature flags
+
+| Flag           | Requires                                                    |
+| :------------- | :---------------------------------------------------------- |
+| `ocr`          | `ocr`                                                       |
+| `ocrTextLayer` | `ocr`, which can write a text-layer PDF with `--pdf-output` |
+| `search`       | `search`                                                    |
+| `annotations`  | `annotations`                                               |
+| `pages`        | the five page commands                                      |
+| `forms`        | `form-fields` and `fill-form`                               |
+| `encryption`   | not implemented across the command surface, so always false |
+
+A front end treats a `false` flag as "do not call this feature" and falls
+back to a smaller tool set instead of invoking a missing command. A `true` flag
+only means the command is registered. It does not guarantee that the external
+tool the command requires is installed, so check `externalTools` as well.
+
+## Example
+
+```json
+{
+  "schemaVersion": 1,
+  "calpdfVersion": "0.3.0",
+  "commands": [
+    "annotations",
+    "apply-toc",
+    "audit-toc",
+    "capabilities",
+    "crop-pages",
+    "dl-cover",
+    "enrich-toc",
+    "export-toc",
+    "extract-cover",
+    "extract-pages",
+    "fill-form",
+    "form-fields",
+    "info",
+    "link-refs",
+    "merge-pages",
+    "ocr",
+    "optimize",
+    "replace-cover",
+    "restore",
+    "rotate-pages",
+    "search",
+    "set-cover",
+    "split-pages"
+  ],
+  "features": {
+    "ocr": true,
+    "ocrTextLayer": true,
+    "search": true,
+    "annotations": true,
+    "pages": true,
+    "forms": true,
+    "encryption": false
+  },
+  "externalTools": {
+    "ocrmypdf": "17.15.1",
+    "tesseract": "5.5.5",
+    "qpdf": "12.4.3",
+    "pdftotext": "26.11.0",
+    "pdftohtml": "26.11.0",
+    "gs": "10.08.1"
+  }
+}
+```
+
+The command list is read from the registered CLI and is a contract. A front end must tolerate commands and feature flags added in later versions.

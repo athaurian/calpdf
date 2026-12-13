@@ -16,6 +16,7 @@ class TestAuditTocCLI:
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
         record = data["files"][0]
+        assert data["schemaVersion"] == 1
         assert data["summary"]["files"] == 1
         assert record["pages"] == 5
         assert record["outline"] == {"topLevel": 2, "total": 3, "maxDepth": 2}

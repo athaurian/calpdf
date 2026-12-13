@@ -10,16 +10,21 @@ import typer
 from PIL import Image
 from pikepdf import PdfImage
 
-from calpdf import output
-from calpdf.common import AppError, message, validate_input_file, validate_output_dir
+from calpdf import errors, output
+from calpdf.common import (
+    AppError,
+    locked_paths,
+    require_absent_output,
+    validate_input_file,
+    validate_output_dir,
+)
 
 
 def _select_largest_image(page: Any) -> tuple[str, Any]:
     """Return the name and object of the largest image on *page*.
 
-    The largest image is the one with the greatest pixel area. Choosing it
-    avoids small icons or inline graphics and returns the image most likely
-    to be the cover.
+    Pixel area is the criterion, which avoids small icons and inline
+    graphics.
     """
     images = page.get_images() if hasattr(page, "get_images") else page.images
     if not images:
@@ -51,6 +56,7 @@ def extract_cover(
     output_file: Optional[Path],
     page_number: int,
     use_raw: bool,
+    overwrite: bool = False,
 ) -> Path:
     """Extract the cover image from *input_pdf* and write it to disk.
 
@@ -88,26 +94,28 @@ def extract_cover(
             target = candidate
             validate_output_dir(target)
 
-        if use_raw:
-            pdf_image = PdfImage(raw_image)
-            tmp_prefix = str(target.parent / f".calpdf_tmp_{target.stem}")
-            written = pdf_image.extract_to(fileprefix=tmp_prefix)
-            written_path = Path(written)
-            if written_path.resolve() != target.resolve():
-                written_path.replace(target)
-            return target
+        require_absent_output(target, overwrite)
+        with locked_paths(target):
+            if use_raw:
+                pdf_image = PdfImage(raw_image)
+                tmp_prefix = str(target.parent / f".calpdf_tmp_{target.stem}")
+                written = pdf_image.extract_to(fileprefix=tmp_prefix)
+                written_path = Path(written)
+                if written_path.resolve() != target.resolve():
+                    written_path.replace(target)
+                return target
 
-        pdf_image = PdfImage(raw_image)
-        pil_image = pdf_image.as_pil_image()
-        if target.suffix.lower() in {".jpg", ".jpeg"} and pil_image.mode != "RGB":
-            if pil_image.mode in ("RGBA", "LA"):
-                background = Image.new("RGB", pil_image.size, (255, 255, 255))
-                background.paste(pil_image, mask=pil_image.getchannel("A"))
-                pil_image = background
-            else:
-                pil_image = pil_image.convert("RGB")
-        pil_image.save(target)
-        return target
+            pdf_image = PdfImage(raw_image)
+            pil_image = pdf_image.as_pil_image()
+            if target.suffix.lower() in {".jpg", ".jpeg"} and pil_image.mode != "RGB":
+                if pil_image.mode in ("RGBA", "LA"):
+                    background = Image.new("RGB", pil_image.size, (255, 255, 255))
+                    background.paste(pil_image, mask=pil_image.getchannel("A"))
+                    pil_image = background
+                else:
+                    pil_image = pil_image.convert("RGB")
+            pil_image.save(target)
+            return target
 
 
 def main(
@@ -129,6 +137,9 @@ def main(
         "--raw",
         help="Write the original image bytes without re-encoding",
     ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
 ) -> None:
     """Extract the cover image from a PDF page.
 
@@ -137,15 +148,15 @@ def main(
     reuse it in Calibre or another tool.
     """
     try:
-        written = extract_cover(input_pdf, output_file, page, raw)
+        written = extract_cover(input_pdf, output_file, page, raw, overwrite)
         output.success(f"Success: Extracted cover to '{written}'.")
         with Image.open(written) as img:
             output.detail(f"{img.format or 'unknown'}, {img.size[0]}x{img.size[1]}.")
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

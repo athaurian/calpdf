@@ -1,3 +1,4 @@
+import json
 import shutil
 from unittest.mock import patch, MagicMock
 from pathlib import Path
@@ -9,6 +10,13 @@ from calpdf.common import AppError
 from calpdf.optimize import optimize
 
 runner = CliRunner()
+
+
+def _envelope(text: str) -> dict:
+    for line in reversed(text.strip().splitlines()):
+        if line.strip().startswith("{"):
+            return json.loads(line)
+    raise AssertionError(f"no JSON envelope in output: {text!r}")
 
 
 def _fake_qpdf_write(
@@ -229,9 +237,212 @@ class TestOptimizeCLI:
         strip_color_profiles(src, dst)
         with pikepdf.open(dst) as out:
             assert "/OutputIntents" not in out.Root
-        # Only the intent object is removed; Producer is preserved.
+        # Only the intent object is removed. Producer is preserved.
         with pikepdf.open(src) as a, pikepdf.open(dst) as b:
             assert len(list(b.objects)) == len(list(a.objects)) - 1
+
+
+def _signed_pdf(path: Path) -> Path:
+    import pikepdf
+
+    pdf = pikepdf.Pdf.new()
+    page = pdf.add_blank_page(page_size=(612, 792))
+    signature = pdf.make_indirect(
+        pikepdf.Dictionary(
+            {
+                "/Type": pikepdf.Name("/Annot"),
+                "/Subtype": pikepdf.Name("/Widget"),
+                "/FT": pikepdf.Name("/Sig"),
+                "/T": pikepdf.String("Signature1"),
+                "/Rect": pikepdf.Array([0, 0, 100, 50]),
+                "/P": page.obj,
+                "/V": pdf.make_indirect(
+                    pikepdf.Dictionary(
+                        {
+                            "/Type": pikepdf.Name("/Sig"),
+                            "/Filter": pikepdf.Name("/Adobe.PPKLite"),
+                            "/ByteRange": pikepdf.Array([0, 100, 200, 300]),
+                            "/Contents": pikepdf.String("signature-bytes"),
+                        }
+                    )
+                ),
+            }
+        )
+    )
+    page.obj["/Annots"] = pdf.make_indirect(pikepdf.Array([signature]))
+    pdf.Root["/AcroForm"] = pikepdf.Dictionary(
+        {"/Fields": pikepdf.Array([signature]), "/SigFlags": 3}
+    )
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+def _unsigned_signature_field_pdf(path: Path) -> Path:
+    """A PDF with an empty /Sig field, which is not digitally signed."""
+    import pikepdf
+
+    pdf = pikepdf.Pdf.new()
+    page = pdf.add_blank_page(page_size=(612, 792))
+    field = pdf.make_indirect(
+        pikepdf.Dictionary(
+            {
+                "/Type": pikepdf.Name("/Annot"),
+                "/Subtype": pikepdf.Name("/Widget"),
+                "/FT": pikepdf.Name("/Sig"),
+                "/T": pikepdf.String("Signature1"),
+                "/Rect": pikepdf.Array([0, 0, 100, 50]),
+                "/P": page.obj,
+            }
+        )
+    )
+    page.obj["/Annots"] = pdf.make_indirect(pikepdf.Array([field]))
+    pdf.Root["/AcroForm"] = pikepdf.Dictionary(
+        {"/Fields": pikepdf.Array([field]), "/SigFlags": 3}
+    )
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+def _tagged_pdf(path: Path) -> Path:
+    import pikepdf
+
+    pdf = pikepdf.Pdf.new()
+    pdf.add_blank_page(page_size=(612, 792))
+    pdf.Root["/MarkInfo"] = pikepdf.Dictionary({"/Marked": True})
+    pdf.Root["/StructTreeRoot"] = pikepdf.Dictionary(
+        {"/Type": pikepdf.Name("/StructTreeRoot")}
+    )
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+class TestOptimizeDryRun:
+    def test_reports_planned_changes_without_writing(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        out = tmp_path / "out.pdf"
+        with patch("calpdf.optimize.subprocess.run") as mock_run:
+            result = runner.invoke(
+                app, ["optimize", str(sample_pdf), "-o", str(out), "--dry-run"]
+            )
+
+        assert result.exit_code == 0, result.output
+        assert not out.exists()
+        mock_run.assert_not_called()
+        compact = " ".join(result.output.split())
+        assert "Dry run: no file was written." in compact
+        assert "Linearize the PDF" in compact
+        assert "Remove the document info and XMP metadata." in compact
+
+    def test_in_place_dry_run_creates_no_backup(self, sample_pdf: Path, tmp_path: Path):
+        before = sample_pdf.read_bytes()
+
+        result = runner.invoke(app, ["optimize", str(sample_pdf), "--dry-run"])
+
+        assert result.exit_code == 0, result.output
+        assert sample_pdf.read_bytes() == before
+        assert not (tmp_path / "sample.pdf.bak").exists()
+
+    def test_existing_output_is_refused(self, sample_pdf: Path, tmp_path: Path):
+        out = tmp_path / "out.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app, ["optimize", str(sample_pdf), "-o", str(out), "--dry-run"]
+        )
+
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert "--overwrite" in result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_existing_output_with_overwrite_is_allowed(
+        self, sample_pdf: Path, tmp_path: Path
+    ):
+        out = tmp_path / "out.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app,
+            [
+                "optimize",
+                str(sample_pdf),
+                "-o",
+                str(out),
+                "--dry-run",
+                "--overwrite",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_signed_input_is_refused(self, tmp_path: Path):
+        signed = _signed_pdf(tmp_path / "signed.pdf")
+        out = tmp_path / "out.pdf"
+
+        result = runner.invoke(
+            app,
+            ["--json-errors", "optimize", str(signed), "-o", str(out), "--dry-run"],
+        )
+
+        assert result.exit_code == 1
+        payload = _envelope(result.output)
+        assert payload["error"]["code"] == "CALPDF-E007"
+        assert payload["error"]["detail"]["reason"] == "signed"
+        assert "--invalidate-signatures" in payload["error"]["message"]
+        assert not out.exists()
+
+    def test_unsigned_signature_field_is_not_refused(self, tmp_path: Path):
+        unsigned = _unsigned_signature_field_pdf(tmp_path / "unsigned.pdf")
+        out = tmp_path / "out.pdf"
+
+        result = runner.invoke(
+            app, ["optimize", str(unsigned), "-o", str(out), "--dry-run"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "digitally signed" not in result.output
+
+    def test_signed_input_is_refused_before_a_backup(self, tmp_path: Path):
+        signed = _signed_pdf(tmp_path / "signed.pdf")
+
+        result = runner.invoke(app, ["optimize", str(signed)])
+
+        assert result.exit_code == 1
+        assert not (tmp_path / "signed.pdf.bak").exists()
+
+    def test_signed_input_allowed_with_invalidation(self, tmp_path: Path):
+        signed = _signed_pdf(tmp_path / "signed.pdf")
+        out = tmp_path / "out.pdf"
+        with patch("calpdf.optimize.subprocess.run") as mock_run:
+            result = runner.invoke(
+                app,
+                [
+                    "optimize",
+                    str(signed),
+                    "-o",
+                    str(out),
+                    "--dry-run",
+                    "--invalidate-signatures",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert "invalidates" in result.output.lower()
+        mock_run.assert_not_called()
+
+    def test_tagged_input_warns(self, tmp_path: Path):
+        tagged = _tagged_pdf(tmp_path / "tagged.pdf")
+
+        result = runner.invoke(app, ["optimize", str(tagged), "--dry-run"])
+
+        assert result.exit_code == 0, result.output
+        assert "structure tree" in result.output
+        assert "accessibility tags" in result.output
 
 
 class TestOptimizeSizeReport:

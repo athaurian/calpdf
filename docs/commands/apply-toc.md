@@ -5,15 +5,31 @@ Replaces the entire [outline](../glossary.md#outline) (bookmark tree) of a PDF w
 ```bash
 calpdf apply-toc book.pdf toc.json
 calpdf apply-toc book.pdf toc.json -o book-toc.pdf
+calpdf apply-toc book.pdf toc.json --dry-run
 ```
 
 If `-o` / `--output` is omitted, `book.pdf` is modified [in place](../glossary.md#in-place-command) (see [Backup behavior](../reference/backup-behavior.md)).
 
+An empty JSON list clears the outline. Use it when a PDF carries bookmarks you want to remove entirely:
+
+```bash
+echo '[]' > empty.json
+calpdf apply-toc book.pdf empty.json
+```
+
 ## Options
 
-| Option                | Default  | Description                                                             |
-| :-------------------- | :------- | :---------------------------------------------------------------------- |
-| `-o`, `--output PATH` | In place | Write the modified PDF to `PATH` instead of overwriting the input file. |
+| Option                | Default  | Description                                                                          |
+| :-------------------- | :------- | :----------------------------------------------------------------------------------- |
+| `-o`, `--output PATH` | In place | Write the modified PDF to `PATH` instead of overwriting the input file.              |
+| `--overwrite`         | Off      | Replace an existing output file.                                                     |
+| `--dry-run`           | Off      | Validate the ToC against the document and report the result without writing the PDF. |
+| `--invalidate-signatures` | Off  | Apply the ToC to a digitally signed PDF, invalidating its signatures.                |
+| `-f`, `--format [text\|json]` | `text` | `json` prints a `schemaVersion: 1` result object for the dry run and the real run. |
+
+## Dry run
+
+`--dry-run` opens the same source document a real run would use, validates every entry, and prints a summary with the target path, the document page count, and the number of bookmarks. It creates no backup and writes no PDF. An empty list reports that applying it would clear the outline. With `--format json` the dry run prints the same object as a real run, with `"dryRun": true`.
 
 ## Validation and page labels
 
@@ -22,6 +38,9 @@ Before modifying the PDF, `apply-toc` validates every entry against the [ToC JSO
 - **`title`:** Must be a non-empty string.
 - **`pageNumber`:** Must be an integer between `1` and the document's [physical page](../glossary.md#physical-page) count. Entries exported with `"pageNumber": null` are rejected until you assign a valid page number.
 - **`children`:** Must be a list of nested bookmark entries.
+- **Nesting depth:** The tree may nest at most 10 levels. An entry at depth 11 is rejected.
+
+Each error names the entry path, such as `root[0].children[1].pageNumber`, so a large ToC is easy to repair.
 
 Replacing bookmarks only updates the outline tree. Existing custom [page labels](../glossary.md#page-label) in the PDF (such as Roman numerals `i–xii` for [front matter](../glossary.md#front-matter)) are preserved intact.
 

@@ -24,9 +24,19 @@ Hi. This is a command-line toolkit for sanitizing PDFs. It's also available as a
 | `audit-toc`     | Rank PDFs by bookmark coverage and flag sparse tables of contents (ToC)                                                                                                                                                            |
 | `enrich-toc`    | Propose a ToC from the PDF's own contents with [confidence](https://athaurian.github.io/calpdf/glossary/#confidence) scores                                                                                                        |
 | `link-refs`     | Add internal links for page, chapter, section, and figure cross-references                                                                                                                                                         |
-| `ocr`           | [OCR](https://athaurian.github.io/calpdf/glossary/#ocr) pages without a [text layer](https://athaurian.github.io/calpdf/glossary/#text-layer) and write the text as JSON or plain text                                             |
+| `ocr`           | [OCR](https://athaurian.github.io/calpdf/glossary/#ocr) pages without a [text layer](https://athaurian.github.io/calpdf/glossary/#text-layer), report per-page text as JSON or plain text, and optionally write a searchable PDF      |
 | `optimize`      | Compress streams, [linearize](https://athaurian.github.io/calpdf/glossary/#linearization), and strip metadata and structure trees with `qpdf`, plus optional color-profile stripping                                               |
 | `restore`       | Restore a PDF from its `.bak` backup and remove the backup                                                                                                                                                                         |
+| `capabilities`  | Report the machine-readable contract: schema version, commands, feature flags, and external tools                                                                                                                                  |
+| `search`        | Search page text with literal or regular expression patterns                                                                                                                                                                       |
+| `annotations`   | Inventory the annotations attached to PDF pages                                                                                                                                                                                   |
+| `extract-pages` | Copy selected pages into a new PDF, in the order given                                                                                                                                                                             |
+| `merge-pages`   | Merge PDFs into one, keeping every page                                                                                                                                                                                            |
+| `split-pages`   | Split a PDF into one file per range or every N pages                                                                                                                                                                               |
+| `rotate-pages`  | Rotate selected pages by a right angle                                                                                                                                                                                             |
+| `crop-pages`    | Set the CropBox of selected pages                                                                                                                                                                                                  |
+| `form-fields`   | List the AcroForm fields of a PDF                                                                                                                                                                                                  |
+| `fill-form`     | Fill AcroForm fields from a JSON file                                                                                                                                                                                              |
 
 ## Quick start
 
@@ -47,11 +57,11 @@ calpdf optimize book.pdf -o book-opt.pdf
 
 ### In-place backups
 
-When you run an [in-place command](https://athaurian.github.io/calpdf/glossary/#in-place-command) (`replace-cover`, `set-cover`, `apply-toc`, `optimize` without `-o`, or `link-refs --in-place`), `calpdf` saves the original file to `book.pdf.bak`.
+When you run an [in-place command](https://athaurian.github.io/calpdf/glossary/#in-place-command), `calpdf` copies the current file to `book.pdf.bak` on the first run and never overwrites an existing backup. In-place commands are `replace-cover`, `set-cover`, `apply-toc`, `optimize` without `-o`, and `link-refs`, `ocr`, `rotate-pages`, `crop-pages`, or `fill-form` with `--in-place` or an output path that names the input.
 
-For most of them, if `book.pdf.bak` already exists, the command reads from [`book.pdf.bak`](https://athaurian.github.io/calpdf/glossary/#bak-baseline) as its input so repeated runs (such as testing different cover fit modes) start from the unmodified original instead of stacking changes. `apply-toc` is the exception. It edits the current PDF and keeps `.bak` as a recovery copy.
+Every in-place command reads the current `book.pdf`, so chained edits build on each other. `replace-cover`, `set-cover`, `optimize`, and `link-refs` also accept `--from-backup` when you want to experiment from the unmodified original instead.
 
-To chain different edits in place, either write each step to `-o`, or remove `book.pdf.bak` between steps once you are happy with the current state. Run `calpdf restore book.pdf` at any time to revert to `.bak`. See [Backup behavior](https://athaurian.github.io/calpdf/reference/backup-behavior/) for the per-command details.
+To revert to the backup, run `calpdf restore book.pdf`. See [Backup behavior](https://athaurian.github.io/calpdf/reference/backup-behavior/) for the per-command details.
 
 ## Documentation
 

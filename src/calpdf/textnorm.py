@@ -257,12 +257,11 @@ def _canonical_number_tokens(normalized: str, anchor_words: bool = False) -> str
 def _normalize_for_match(text: str, anchor_words: bool = False) -> str:
     """Normalize text for heading-to-page confirmation.
 
-    Compatibility forms (ligatures, curly quotes, dashes) are folded with
-    NFKC, hyphenated line breaks are joined, and number tokens are made
-    comparable across arabic, roman and English-word notations. With
-    *anchor_words*, English number words convert only at the start of the text
-    or after a structural keyword, which keeps prose from confirming a heading
-    number.
+    NFKC folds compatibility forms, hyphenated line breaks are joined, and
+    number tokens are canonicalized across arabic, roman and English-word
+    notations. With *anchor_words*, English number words convert only at the
+    start of the text or after a structural keyword, which keeps prose from
+    confirming a heading number.
     """
     text = unicodedata.normalize("NFKC", text)
     text = _HYPHEN_BREAK.sub("", text)

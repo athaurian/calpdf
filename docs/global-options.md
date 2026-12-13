@@ -8,7 +8,8 @@ calpdf [GLOBAL OPTIONS] COMMAND [ARGS]...
 
 | Option            | Description                                                                                                                                                                                                                                                                            |
 | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-q`, `--quiet`   | Suppress status messages and progress output. Warnings and errors are still printed, as is machine-readable JSON written to stdout (such as `info --format json`, `export-toc`, `audit-toc --format json`, `enrich-toc`, `link-refs`, and `ocr`), so shell pipelines continue to work. |
+| `-q`, `--quiet`   | Suppress status messages and progress output. Warnings and errors are still printed, and machine-readable JSON written to stdout is never suppressed, so shell pipelines continue to work. |
+| `--json-errors`   | Emit failures as a single JSON error envelope on stderr (see [JSON contracts](reference/json-contracts.md#error-envelope)). Can also be enabled with `CALPDF_JSON_ERRORS=1`. |
 | `--no-color`      | Disable ANSI color formatting in terminal output.                                                                                                                                                                                                                                      |
 | `-v`, `--version` | Print the `calpdf` version and exit.                                                                                                                                                                                                                                                   |
 

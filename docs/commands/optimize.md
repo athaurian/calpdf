@@ -26,12 +26,22 @@ To shrink files as much as possible, `optimize` strips two structures:
 
 ## Options
 
-| Option                   | Default  | Description                                                                                                                                                  |
-| :----------------------- | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-o`, `--output PATH`    | In place | Write the optimized PDF to `PATH` instead of overwriting the input file.                                                                                     |
-| `--keep-metadata`        | Off      | Preserve document info/[XMP metadata](../glossary.md#xmp) (does not preserve the structure tree).                                                            |
-| `--strip-color-profiles` | Off      | Remove `OutputIntents` and `ICCBased` color spaces. Useful when embedded [ICC profiles](../glossary.md#icc-profile) bloat a grayscale or standard sRGB book. |
-| `--force`                | Off      | Keep the output even if `qpdf` exits with an error code other than `0` or `3`.                                                                               |
+| Option                    | Default  | Description                                                                                                                                                  |
+| :------------------------ | :------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-o`, `--output PATH`     | In place | Write the optimized PDF to `PATH` instead of overwriting the input file.                                                                                     |
+| `--overwrite`             | Off      | Replace an existing output file.                                                                                                                             |
+| `--keep-metadata`         | Off      | Preserve document info/[XMP metadata](../glossary.md#xmp) (does not preserve the structure tree).                                                            |
+| `--strip-color-profiles`  | Off      | Remove `OutputIntents` and `ICCBased` color spaces. Useful when embedded [ICC profiles](../glossary.md#icc-profile) bloat a grayscale or standard sRGB book. |
+| `--force`                 | Off      | Keep the output even if `qpdf` exits with an error code other than `0` or `3`.                                                                               |
+| `--dry-run`               | Off      | Validate the target and print the planned changes without writing a PDF or creating a backup.                                                                |
+| `--invalidate-signatures` | Off      | Optimize a digitally signed PDF anyway, invalidating its signatures. Without it a signed input is refused.                                                   |
+| `--from-backup`           | Off      | Read `book.pdf.bak` as the source instead of the current PDF.                                                                                               |
+
+## Signatures, tags, and conformance
+
+Optimizing rewrites the whole file, so anything bound to its exact bytes is lost. The command checks the input first and refuses a digitally signed PDF unless you pass `--invalidate-signatures`. A tagged PDF prints a warning because `qpdf --remove-structure` drops the [structure tree](../glossary.md#structure-tree). A PDF that declares PDF/A or PDF/X conformance prints a warning because the output may no longer conform.
+
+`--dry-run` runs the same checks and prints the warnings without writing the file. It also reports the input size, the target path, and the operations that would run, including metadata removal and color-profile stripping when those options are set.
 
 ## Size changes and `qpdf` warnings
 

@@ -12,6 +12,13 @@ from calpdf.cli import app
 runner = CliRunner()
 
 
+def _envelope(text: str) -> dict:
+    for line in reversed(text.strip().splitlines()):
+        if line.strip().startswith("{"):
+            return json.loads(line)
+    raise AssertionError(f"no JSON envelope in output: {text!r}")
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -92,6 +99,39 @@ def _make_pdf(
                         pikepdf.Array([pdf.pages[page - 1].obj, pikepdf.Name("/Fit")]),
                     )
                 )
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+def _make_signed_pdf(path: Path, pages: int = 5) -> Path:
+    """A PDF with one signed signature field, which a write would invalidate."""
+    pdf = pikepdf.Pdf.new()
+    for _ in range(pages):
+        pdf.add_blank_page(page_size=(612, 792))
+    signature = pdf.make_indirect(
+        pikepdf.Dictionary(
+            {
+                "/Type": pikepdf.Name("/Annot"),
+                "/Subtype": pikepdf.Name("/Widget"),
+                "/FT": pikepdf.Name("/Sig"),
+                "/T": pikepdf.String("Signature1"),
+                "/Rect": pikepdf.Array([0, 0, 100, 50]),
+                "/P": pdf.pages[0].obj,
+                "/V": pdf.make_indirect(
+                    pikepdf.Dictionary(
+                        {
+                            "/Type": pikepdf.Name("/Sig"),
+                            "/ByteRange": pikepdf.Array([0, 100, 200, 300]),
+                            "/Contents": pikepdf.String("signature"),
+                        }
+                    )
+                ),
+            }
+        )
+    )
+    pdf.pages[0].obj["/Annots"] = pdf.make_indirect(pikepdf.Array([signature]))
+    pdf.Root["/AcroForm"] = pikepdf.Dictionary({"/Fields": pikepdf.Array([signature])})
     pdf.save(path)
     pdf.close()
     return path
@@ -981,6 +1021,32 @@ class TestLinkRefsCLI:
         targets = _annotation_pages(out)
         assert targets[0] == [2, 4]
 
+    def test_refuses_an_existing_output(self, monkeypatch, tmp_path: Path):
+        _patch_extraction(monkeypatch)
+        source = _make_pdf(tmp_path / "book.pdf", pages=5, outline=[("2 Sorting", 5)])
+        out = tmp_path / "linked.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(app, ["link-refs", str(source), "-o", str(out)])
+
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert "--overwrite" in result.output
+        assert out.read_bytes() == b"existing"
+
+    def test_overwrites_with_the_flag(self, monkeypatch, tmp_path: Path):
+        _patch_extraction(monkeypatch)
+        source = _make_pdf(tmp_path / "book.pdf", pages=5, outline=[("2 Sorting", 5)])
+        out = tmp_path / "linked.pdf"
+        out.write_bytes(b"existing")
+
+        result = runner.invoke(
+            app, ["link-refs", str(source), "-o", str(out), "--overwrite"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _annotation_pages(out)[0] == [2, 4]
+
     def test_dry_run_writes_nothing(self, monkeypatch, tmp_path: Path):
         _patch_extraction(monkeypatch)
         source = _make_pdf(tmp_path / "book.pdf", pages=5, outline=[("2 Sorting", 5)])
@@ -1001,6 +1067,41 @@ class TestLinkRefsCLI:
         assert (tmp_path / "book.pdf.bak").is_file()
         assert _annotation_pages(source)[0] == [2, 4]
 
+    def test_signed_input_is_refused(self, monkeypatch, tmp_path: Path):
+        _patch_extraction(monkeypatch)
+        source = _make_signed_pdf(tmp_path / "signed.pdf")
+        out = tmp_path / "linked.pdf"
+
+        result = runner.invoke(
+            app,
+            ["--json-errors", "link-refs", str(source), "-o", str(out)],
+        )
+
+        assert result.exit_code == 1
+        payload = _envelope(result.output)
+        assert payload["error"]["code"] == "CALPDF-E007"
+        assert payload["error"]["detail"]["reason"] == "signed"
+        assert not out.exists()
+
+    def test_signed_input_allowed_with_invalidation(self, monkeypatch, tmp_path: Path):
+        _patch_extraction(monkeypatch)
+        source = _make_signed_pdf(tmp_path / "signed.pdf")
+        out = tmp_path / "linked.pdf"
+
+        result = runner.invoke(
+            app,
+            [
+                "link-refs",
+                str(source),
+                "-o",
+                str(out),
+                "--invalidate-signatures",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert out.is_file()
+
     def test_requires_a_destination(self, monkeypatch, tmp_path: Path):
         _patch_extraction(monkeypatch)
         source = _make_pdf(tmp_path / "book.pdf", pages=5)
@@ -1015,6 +1116,7 @@ class TestLinkRefsCLI:
         result = runner.invoke(app, ["link-refs", str(source), "-o", str(out)])
         assert result.exit_code == 0, result.output
         report = json.loads(result.stdout)
+        assert report["schemaVersion"] == 1
         assert report["stats"]["detected"] == 2
         assert report["stats"]["resolved"] == 2
         assert report["stats"]["written"] == 2
@@ -1026,3 +1128,101 @@ class TestLinkRefsCLI:
         result = runner.invoke(app, ["link-refs", str(source), "--dry-run"])
         assert result.exit_code == 1
         assert "not found on PATH" in result.output
+
+    def test_flags_reach_the_planner(self, monkeypatch, sample_pdf: Path, tmp_path):
+        calls: list[dict[str, Any]] = []
+
+        def fake_plan_links(
+            input_pdf,
+            pages=30,
+            max_links=500,
+            use_cache=True,
+            cache_dir=None,
+        ):
+            calls.append(
+                {
+                    "input_pdf": input_pdf,
+                    "pages": pages,
+                    "max_links": max_links,
+                    "use_cache": use_cache,
+                    "cache_dir": cache_dir,
+                }
+            )
+            return (
+                {
+                    "file": str(input_pdf),
+                    "pages": 3,
+                    "tocPages": [],
+                    "pageMapping": {"source": "none", "segments": []},
+                    "stats": {
+                        "detected": 0,
+                        "resolved": 0,
+                        "dropped": 0,
+                        "droppedByReason": {},
+                        "written": 0,
+                        "maxLinks": max_links,
+                    },
+                    "links": [],
+                    "warnings": [],
+                },
+                [],
+            )
+
+        monkeypatch.setattr(linkrefs, "plan_links", fake_plan_links)
+        cache = tmp_path / "cache"
+
+        result = runner.invoke(
+            app,
+            [
+                "link-refs",
+                str(sample_pdf),
+                "--dry-run",
+                "--max-links",
+                "7",
+                "--pages",
+                "4",
+                "--no-cache",
+                "--cache-dir",
+                str(cache),
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert calls == [
+            {
+                "input_pdf": sample_pdf,
+                "pages": 4,
+                "max_links": 7,
+                "use_cache": False,
+                "cache_dir": cache,
+            }
+        ]
+
+    def test_negative_max_links_is_rejected(self, sample_pdf: Path):
+        result = runner.invoke(
+            app, ["link-refs", str(sample_pdf), "--dry-run", "--max-links=-1"]
+        )
+        assert result.exit_code == 1
+        assert "max-links" in result.output.lower()
+
+    def test_zero_max_links_keeps_none(self, monkeypatch, tmp_path: Path):
+        _patch_extraction(monkeypatch)
+        source = _make_pdf(tmp_path / "book.pdf", pages=5, outline=[("2 Sorting", 5)])
+
+        result = runner.invoke(
+            app, ["link-refs", str(source), "--dry-run", "--max-links", "0"]
+        )
+
+        assert result.exit_code == 0, result.output
+        report = json.loads(result.stdout)
+        assert report["stats"]["maxLinks"] == 0
+        assert report["stats"]["resolved"] == 0
+        assert report["stats"]["droppedByReason"]["max-links"] == 2
+        assert report["links"] == []
+
+    def test_non_positive_pages_is_rejected(self, sample_pdf: Path):
+        result = runner.invoke(
+            app, ["link-refs", str(sample_pdf), "--dry-run", "--pages", "0"]
+        )
+        assert result.exit_code == 1
+        assert "pages" in result.output.lower()

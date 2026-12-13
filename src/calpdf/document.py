@@ -1,20 +1,85 @@
 """Shared PDF document layer.
 
-Poppler output parsing, span and line reconstruction, and the page box and
-rotation geometry used to place annotations. The extraction cache and the
-poppler subprocess calls stay in enrich.py, which owns the cached extraction
-entry points that link-refs reuses.
+Poppler output parsing, span and line reconstruction, and page box and
+rotation geometry for annotation placement. Cached extraction and poppler
+subprocess calls stay in enrich.py, which link-refs reuses.
 """
 
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any, Optional
 
+import pikepdf
+
 from calpdf.textnorm import _normalize_space
+
+
+def _has_signature_value(node: object) -> bool:
+    """True when a signature field holds an actual signature dictionary.
+
+    An empty field has no ``/V``, while a signed one carries ``/ByteRange``
+    and ``/Contents``, which a write would invalidate.
+    """
+    if not isinstance(node, pikepdf.Dictionary):
+        return False
+    value = node.get("/V")
+    if not isinstance(value, pikepdf.Dictionary):
+        return False
+    return "/ByteRange" in value or "/Contents" in value
+
+
+def _collect_signature_fields(node: object, add: Callable[[str], None]) -> None:
+    """Walk a field tree and record every signed signature field by name."""
+    if not isinstance(node, pikepdf.Dictionary):
+        return
+    if str(node.get("/FT", "")) == "/Sig":
+        if _has_signature_value(node):
+            title = node.get("/T")
+            add(str(title) if title is not None else "signature field")
+        return
+    kids = node.get("/Kids")
+    if isinstance(kids, pikepdf.Array):
+        for kid in kids:
+            _collect_signature_fields(kid, add)
+
+
+def signature_names(pdf: pikepdf.Pdf) -> list[str]:
+    """Return the names of the document's signed signature fields.
+
+    Empty signature fields, common in fillable forms, hold no signature and
+    do not block a write.
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def add(name: str) -> None:
+        if name not in seen:
+            seen.add(name)
+            names.append(name)
+
+    perms = pdf.Root.get("/Perms")
+    if isinstance(perms, pikepdf.Dictionary) and (
+        "/DocMDP" in perms or "/UR3" in perms
+    ):
+        add("document permissions signature")
+    acroform = pdf.Root.get("/AcroForm")
+    if isinstance(acroform, pikepdf.Dictionary):
+        fields = acroform.get("/Fields")
+        if isinstance(fields, pikepdf.Array):
+            for field in fields:
+                _collect_signature_fields(field, add)
+    for page in pdf.pages:
+        annots = page.obj.get("/Annots")
+        if annots is None:
+            continue
+        for annot in annots:
+            _collect_signature_fields(annot, add)
+    return names
 
 
 @dataclass
@@ -35,9 +100,8 @@ class Span:
 class Line:
     """Spans merged into one visual line.
 
-    ``left`` and ``right`` are the horizontal extent of the line in the same
-    coordinate space as :attr:`Span.left`. They default to zero so callers that
-    only need text can ignore them.
+    ``left`` and ``right`` are the horizontal extent in the same coordinate
+    space as :attr:`Span.left`, and default to zero for text-only callers.
     """
 
     page: int
@@ -279,10 +343,9 @@ class _BboxXmlParser(HTMLParser):
 def parse_bbox_xml(xml_text: str) -> list[Span]:
     """Parse ``pdftotext -bbox`` output into word spans.
 
-    This is the geometric span source for text layers that ``pdftohtml``
-    drops as hidden text, which is common in scanned books. Word boxes keep
-    their horizontal and vertical position, so layout analysis still works
-    even though font size and weight are unavailable.
+    This is the geometric source for text layers that ``pdftohtml`` drops as
+    hidden text, common in scanned books. Word boxes keep their position, so
+    layout analysis still works without font size or weight.
     """
     if not xml_text.strip():
         return []
@@ -332,17 +395,12 @@ def _spans_degenerate(spans: list[Span]) -> bool:
     """True when span typography carries no usable heading signal.
 
     Scanned books with an OCR text layer often produce one span per word with
-    a different font size, a single font family and no bold runs. Some scanned
-    PDFs produce no text spans at all even though pdftotext sees a text layer.
-    In both cases font size cannot distinguish headings, so the caller falls
-    back to line text.
-
-    The test is scale-invariant: it never divides a count of distinct sizes by
-    the number of spans, so a long book cannot drift across the threshold. A
-    bold spread across three or more pages is treated as born-digital
-    typography, and otherwise the size distribution decides: OCR text layers
-    are diffuse (few sizes carry the mass) and jitter within a line, while
-    born-digital layouts concentrate on a handful of sizes.
+    a different size, a single family, and no bold runs, so font size cannot
+    distinguish headings and the caller falls back to line text. The test is
+    scale-invariant, a bold spread across three or more pages marks
+    born-digital typography, and otherwise the size distribution decides:
+    OCR layers are diffuse and jitter within a line, while born-digital
+    layouts concentrate on a handful of sizes.
     """
     if not spans:
         return True
@@ -375,8 +433,8 @@ def _spans_degenerate(spans: list[Span]) -> bool:
 class _PageGeometry:
     """Effective page box and rotation, used to invert pdftohtml coordinates.
 
-    ``rotate`` is a right angle in ``(0, 90, 180, 270)`` or ``None`` when the
-    page carries a malformed rotation. The box is in unrotated PDF user space.
+    ``rotate`` is a right angle in ``(0, 90, 180, 270)``, or ``None`` for a
+    malformed rotation. The box is in unrotated PDF user space.
     """
 
     left: float

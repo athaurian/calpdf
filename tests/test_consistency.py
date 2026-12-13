@@ -1,6 +1,7 @@
 """Cross-command consistency checks."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -103,7 +104,7 @@ class TestBackupConsistency:
         assert result.exit_code == 0
         bak = sample_pdf.with_name(sample_pdf.name + ".bak")
         assert not bak.exists()
-        # Check the success line specifically; don't match against path
+        # Check the success line specifically. Don't match against path
         # substrings that might contain "backup" in the tmp dir name.
         for line in result.output.splitlines():
             if line.lower().startswith("success:"):
@@ -192,6 +193,101 @@ class TestInPlaceConsistency:
         assert result.exit_code == 0
         bak = sample_pdf.with_name(sample_pdf.name + ".bak")
         assert bak.exists()
+
+
+# ---------------------------------------------------------------------------
+# Documentation drift
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestDocumentationDrift:
+    """The CLI registry, capabilities, and the command tables must agree."""
+
+    def test_every_command_is_documented_in_readme_and_index(self):
+        from calpdf.capabilities import command_names
+
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        index = (REPO_ROOT / "docs" / "index.md").read_text(encoding="utf-8")
+        assert [name for name in command_names() if f"`{name}`" not in readme] == []
+        assert [name for name in command_names() if f"`{name}`" not in index] == []
+
+    def test_capabilities_example_matches_the_cli(self):
+        from calpdf.capabilities import command_names
+
+        expected = list(command_names())
+        cases = [
+            ("docs/reference/json-contracts.md", "## Capabilities"),
+            ("docs/commands/capabilities.md", "## Example"),
+        ]
+        for relative, marker in cases:
+            text = (REPO_ROOT / relative).read_text(encoding="utf-8")
+            section = text[text.index(marker) :]
+            block = re.search(r"```json\n(.*?)```", section, re.DOTALL)
+            assert block is not None, relative
+            payload = json.loads(block.group(1))
+            assert payload["commands"] == expected, relative
+
+    def test_every_documented_object_payload_has_schema_version(self):
+        text = (REPO_ROOT / "docs" / "reference" / "json-contracts.md").read_text(
+            encoding="utf-8"
+        )
+        payloads = [
+            json.loads(block)
+            for block in re.findall(r"```json\n(.*?)```", text, re.DOTALL)
+        ]
+        objects = [payload for payload in payloads if isinstance(payload, dict)]
+        assert objects
+        assert [
+            payload for payload in objects if payload.get("schemaVersion") != 1
+        ] == []
+
+    def test_core_json_payloads_are_versioned(
+        self,
+        sample_pdf: Path,
+        sample_pdf_with_toc: Path,
+        forms_pdf: Path,
+        tmp_path: Path,
+    ):
+        target = tmp_path / "book.pdf"
+        shutil.copy2(sample_pdf, target)
+        toc_file = _make_toc_file(tmp_path / "toc.json")
+        commands = [
+            ["capabilities"],
+            ["info", str(sample_pdf_with_toc), "--format", "json"],
+            ["audit-toc", str(sample_pdf_with_toc), "--format", "json"],
+            ["annotations", str(sample_pdf)],
+            ["form-fields", str(forms_pdf)],
+            [
+                "extract-pages",
+                str(sample_pdf),
+                "--pages",
+                "1",
+                "--output",
+                str(tmp_path / "selected.pdf"),
+                "--format",
+                "json",
+            ],
+            [
+                "rotate-pages",
+                str(sample_pdf),
+                "--degrees",
+                "90",
+                "--pages",
+                "1",
+                "--output",
+                str(tmp_path / "rotated.pdf"),
+                "--format",
+                "json",
+            ],
+            ["apply-toc", str(target), str(toc_file), "--format", "json"],
+        ]
+        for args in commands:
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, (args, result.output)
+            payload = json.loads(result.stdout)
+            assert payload.get("schemaVersion") == 1, args
 
 
 # ---------------------------------------------------------------------------

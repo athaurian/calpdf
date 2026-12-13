@@ -1,16 +1,15 @@
 """Global hierarchy model for printed table-of-contents entries.
 
-The parser assigns a level to each entry from the line in front of it. That
-local view cannot tell a chapter that starts on an indented line from a
-subsection, and OCR jitter turns one indentation into several. This module adds
-a second pass over the whole printed ToC.
+The parser assigns a level to each entry from the line in front of it, which
+cannot tell a chapter on an indented line from a subsection, and OCR jitter
+turns one indentation into several. This module adds a second pass over the
+whole printed ToC.
 
 Every entry gets a discrete signature ``(keyword_class, numbering_schema,
 case_style, x_indent_band, font_tier)``, with the x band and font tier from 1D
-gap clustering so neither depends on pdftotext space counts. Each signature
-class keeps one depth, front/back-matter sentinels are anchored to the top
-chapter level, and the monotonic invariant guarantees that no step descends by
-more than one level.
+gap clustering so neither depends on pdftotext space counts. Signature classes
+share a depth, sentinels anchor to the top chapter level, and the monotonic
+invariant forbids a step down of more than one level.
 
 :func:`assign_global_levels` returns ``None`` when the ToC has no global
 skeleton, so the caller keeps the local per-entry levels.
@@ -94,10 +93,9 @@ _BODY_ANCHORS = frozenset({CHAPTER, PART, BOOK})
 class EntrySignals:
     """One ToC entry as the hierarchy model sees it.
 
-    ``x`` is the span left edge in points, ``size`` the span font size, and
-    ``indent`` the pdftotext space count. ``level`` is the local level from the
-    per-entry heuristics, which the global pass keeps unless its signature
-    class agrees strongly.
+    ``x`` is the span left edge in points, ``size`` the span font size,
+    ``indent`` the pdftotext space count, and ``level`` the local level the
+    global pass keeps unless its signature class agrees strongly.
     """
 
     title: str
@@ -383,14 +381,12 @@ def assign_global_levels(
 
     A ToC has a global skeleton when its numbering implies at least two depths,
     or when it has more than one x band and at least one observed parent-child
-    hint. Without a skeleton this returns None and the local per-entry levels
-    are the best available signal.
+    hint. Without one this returns None and the local levels stand.
 
     With a skeleton, each signature class takes the majority of its local
-    levels when that majority is strong (at least five members, 90 percent
-    agreement) and keeps the per-entry level otherwise. Boundary sentinels are
-    then anchored to the top chapter level, and the monotonic invariant is
-    enforced.
+    levels when at least five members agree at 90 percent, and keeps the
+    per-entry level otherwise. Boundary sentinels are then anchored and the
+    monotonic invariant is enforced.
     """
     if len(entries) < 2:
         return None

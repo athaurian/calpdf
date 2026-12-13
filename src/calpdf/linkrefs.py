@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
@@ -21,7 +20,7 @@ from typing import Any, Optional
 import pikepdf
 import typer
 
-from calpdf import enrich, output, toc
+from calpdf import enrich, errors, output, toc
 from calpdf.document import (
     Span as Span,
     _PageGeometry as _PageGeometry,
@@ -32,6 +31,7 @@ from calpdf.document import (
     _rect_to_user as _rect_to_user,
     _spans_degenerate as _spans_degenerate,
     _visual_to_user as _visual_to_user,
+    signature_names as signature_names,
 )
 from calpdf.headings import (
     _heading_validated as _heading_validated,
@@ -62,12 +62,16 @@ from calpdf.textnorm import (
 )
 from calpdf.common import (
     AppError,
+    ErrorCode,
+    atomic_replace,
     ensure_backup,
-    message,
+    locked_paths,
     normalize_paths,
+    require_absent_output,
     same_path,
     validate_input_file,
     validate_output_dir,
+    warn_about_stale_backup,
 )
 
 # ---------------------------------------------------------------------------
@@ -1141,34 +1145,56 @@ def write_links(
     links: list[Link],
     output_pdf: Optional[Path] = None,
     in_place: bool = False,
+    *,
+    invalidate_signatures: bool = False,
+    overwrite: bool = False,
+    from_backup: bool = False,
 ) -> tuple[Path, Optional[Path], int]:
-    """Write the annotated PDF and return (output, backup, annotations added)."""
+    """Write the annotated PDF and return (output, backup, annotations added).
+
+    A digitally signed input is refused unless *invalidate_signatures* is
+    set, because adding annotations invalidates the signature.
+    """
+    validate_input_file(input_pdf, label="Input PDF")
+    with pikepdf.open(input_pdf) as pdf:
+        signed = signature_names(pdf)
+    if signed and not invalidate_signatures:
+        raise AppError(
+            f"Input PDF is digitally signed ({', '.join(signed)}). Writing "
+            "links invalidates the signature. Pass --invalidate-signatures "
+            "to proceed anyway.",
+            ErrorCode.WRITE,
+            {"reason": "signed"},
+        )
+
     if in_place or output_pdf is None or same_path(input_pdf, output_pdf):
-        out_file, backup_file = normalize_paths(input_pdf)
+        # Follow a symlink: the write must replace the real file, not the link.
+        out_file, backup_file = normalize_paths(input_pdf.resolve())
         in_place = True
     else:
         out_file = output_pdf
         backup_file = None
 
-    validate_input_file(input_pdf, label="Input PDF")
     validate_output_dir(out_file)
-    if in_place:
-        assert backup_file is not None  # guaranteed by normalize_paths
-        source = backup_file if backup_file.is_file() else out_file
-    else:
-        source = input_pdf
+    with locked_paths(out_file):
+        require_absent_output(None if in_place else out_file, overwrite)
+        if in_place:
+            assert backup_file is not None  # guaranteed by normalize_paths
+            ensure_backup(out_file, backup_file)
+            if from_backup:
+                warn_about_stale_backup(out_file, backup_file)
+                source = backup_file
+            else:
+                source = out_file
+        else:
+            source = input_pdf
 
-    if in_place:
-        assert backup_file is not None
-        ensure_backup(out_file, backup_file)
-        source = backup_file
-
-    with tempfile.TemporaryDirectory(dir=str(out_file.parent)) as tmp:
-        temp_output = Path(tmp) / out_file.name
+        expected = out_file.stat() if in_place else None
         with pikepdf.open(source) as pdf:
             written = add_link_annotations(pdf, links)
-            pdf.save(temp_output)
-        temp_output.replace(out_file)
+            atomic_replace(
+                out_file, lambda path: pdf.save(path), expected_stat=expected
+            )
     return out_file, backup_file, written
 
 
@@ -1256,8 +1282,8 @@ def plan_links(
     validate_input_file(input_pdf, label="Input PDF")
     if pages <= 0:
         raise AppError("--pages must be positive.")
-    if max_links <= 0:
-        raise AppError("--max-links must be positive.")
+    if max_links < 0:
+        raise AppError("--max-links must not be negative.")
     _require_tools()
 
     with pikepdf.open(input_pdf) as pdf:
@@ -1314,6 +1340,7 @@ def plan_links(
         )
 
     report = {
+        "schemaVersion": 1,
         "file": str(input_pdf),
         "pages": total_pages,
         "tocPages": toc_pages,
@@ -1469,6 +1496,19 @@ def link_refs(
         "--cache-dir",
         help="Directory for cached extraction results (default: user cache dir).",
     ),
+    invalidate_signatures: bool = typer.Option(
+        False,
+        "--invalidate-signatures",
+        help="Allow writing to a digitally signed PDF, invalidating its signatures.",
+    ),
+    overwrite: bool = typer.Option(
+        False, "--overwrite", help="Replace an existing output file"
+    ),
+    from_backup: bool = typer.Option(
+        False,
+        "--from-backup",
+        help="Read the '.bak' backup as the source instead of the current PDF",
+    ),
 ) -> None:
     """Add internal links for page, chapter, section and figure cross-references.
 
@@ -1496,7 +1536,13 @@ def link_refs(
         if not dry_run:
             if links:
                 out_file, _backup, written = write_links(
-                    input_pdf, links, output_pdf, in_place
+                    input_pdf,
+                    links,
+                    output_pdf,
+                    in_place,
+                    invalidate_signatures=invalidate_signatures,
+                    overwrite=overwrite,
+                    from_backup=from_backup,
                 )
                 result["outputFile"] = str(out_file)
                 result["stats"]["written"] = written
@@ -1513,8 +1559,8 @@ def link_refs(
     except typer.Exit:
         raise
     except AppError as exc:
-        output.error(str(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None
     except Exception as exc:
-        output.error(message(exc))
+        errors.emit(exc)
         raise typer.Exit(1) from None

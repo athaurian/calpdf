@@ -4,7 +4,7 @@
 
 - Python `3.11+` and the dev tooling (`uv`, `make`, Git)
 - Node.js with `npx` (used by `make format` and `make lint` to run Prettier on Markdown files)
-- `qpdf`, `poppler`, and `tesseract` on `PATH` for the commands that use them (the tests fake or stub them)
+- `qpdf`, `poppler`, `ocrmypdf`, and `tesseract` (plus optional `gs`) on `PATH` for the commands that use them (the tests fake or stub them)
 
 Install dependencies into the project virtual environment:
 
