@@ -33,8 +33,8 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | [`split-pages`](commands/pages.md#split-pages)                          | Split a PDF into one file per range or every N pages                                                                            |
 | [`rotate-pages`](commands/pages.md#rotate-pages)                        | Rotate selected pages by a right angle                                                                                          |
 | [`crop-pages`](commands/pages.md#crop-pages)                            | Set the CropBox of selected pages                                                                                               |
-| [`form-fields`](commands/forms.md#form-fields)                          | List the AcroForm fields of a PDF                                                                                              |
-| [`fill-form`](commands/forms.md#fill-form)                              | Fill AcroForm fields from a JSON file                                                                                          |
+| [`form-fields`](commands/forms.md)                                    | List the AcroForm fields of a PDF                                                                                              |
+| [`fill-form`](commands/forms.md)                                      | Fill AcroForm fields from a JSON file                                                                                          |
 
 ## Guides and reference
 
