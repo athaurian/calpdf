@@ -3804,6 +3804,21 @@ def induce_subtree(
 # ---------------------------------------------------------------------------
 
 
+def _fill_empty_titles(entries: list[Any], filled: list[str]) -> None:
+    """Give blank ToC titles a page-based placeholder, keeping the tree shape."""
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        title = entry.get("title")
+        if isinstance(title, str) and not title.strip():
+            page = entry.get("pageNumber", "?")
+            entry["title"] = f"Untitled (page {page})"
+            filled.append(entry["title"])
+        children = entry.get("children")
+        if isinstance(children, list):
+            _fill_empty_titles(children, filled)
+
+
 def collect_enrich(
     input_pdf: Path,
     pages: int = 30,
@@ -4020,6 +4035,13 @@ def collect_enrich(
     final = (
         merge_missing(existing, proposed, merge_tolerance) if only_missing else proposed
     )
+
+    filled: list[str] = []
+    _fill_empty_titles(final, filled)
+    if filled:
+        warnings.append(
+            f"Filled {len(filled)} empty ToC title(s), for example {filled[0]!r}."
+        )
 
     errors = validate_toc(final, total_pages)
     if errors:

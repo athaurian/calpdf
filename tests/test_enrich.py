@@ -3081,3 +3081,17 @@ def test_level_confidence_never_prunes():
         }
     ]
     assert [entry["title"] for entry in enrich.prune_entries(tree, 0.8)] == ["A"]
+
+
+def test_fill_empty_titles_keeps_the_tree():
+    entries = [
+        {
+            "title": "",
+            "pageNumber": 3,
+            "children": [{"title": " ", "pageNumber": 4, "children": []}],
+        }
+    ]
+    filled: list[str] = []
+    enrich._fill_empty_titles(entries, filled)
+    assert filled == ["Untitled (page 3)", "Untitled (page 4)"]
+    assert entries[0]["children"][0]["title"] == "Untitled (page 4)"
