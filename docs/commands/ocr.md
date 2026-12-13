@@ -33,6 +33,8 @@ calpdf ocr scanned-book.pdf --in-place
 | `tesseract` | Recognition engine, with the [language data](../glossary.md#language-data) you request |
 | `pdftotext` | Per-page text extraction from the input and the OCRed PDF                              |
 | `gs`        | Optional. Ghostscript is used for rasterization when available                         |
+| `unpaper`   | Optional. Required by `--clean`                                                        |
+| `pdftoppm`  | Optional. Required by `--ocr-images` and `--deskew`                                    |
 
 The command reports the missing tool by name instead of failing obscurely.
 Requested languages are checked against `tesseract --list-langs`, and the error
@@ -82,6 +84,8 @@ page, a reversed range or a page past the document is rejected with
 | `--deskew`                    | off     | Deskew pages before OCR                                                                |
 | `--rotate-pages`              | off     | Detect and correct page orientation                                                    |
 | `--clean`                     | off     | Clean scanning noise before OCR                                                        |
+| `--ocr-images`                | off     | OCR images embedded in the selected pages, reported in `imageText`                     |
+| `--min-text-chars INTEGER`    | `0`     | In `skip` mode, re-OCR pages whose text is shorter than this                           |
 | `--remove-background`         | off     | Remove gray or color backgrounds                                                       |
 | `--invalidate-signatures`     | off     | OCR a signed PDF anyway, invalidating the signature                                    |
 | `--pdf-output PATH`           | none    | Write the OCRed PDF here                                                               |
@@ -122,9 +126,13 @@ abridged in the example below.
 ```
 
 - `source` is `text` when the existing layer was kept, `ocr` when OCR produced
-  text, and `ocr-empty` when OCR ran but found nothing
+  text, and `ocr-empty` when OCR ran but found nothing. In `redo` mode every
+  selected page is reported as `ocr` or `ocr-empty`, because it is re-processed
+  even when the text is unchanged
 - `ocrPages` lists pages marked `ocr` or `ocr-empty`
 - `skippedPages` lists the remaining pages, including pages outside `--pages`
+- `imageText` lists embedded-image OCR results with `page`, `bbox` and `text`,
+  and `imageOcrPages` lists their pages. Both appear only with `--ocr-images`
 - `output` is the written PDF path, or `null` in text-only mode
 - `inPlace` is `true` when the input was rewritten, and `backup` is then the
   `.bak` path
