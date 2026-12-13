@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import pdfplumber
 import pikepdf
 import pytest
 from PIL import Image
@@ -758,6 +759,26 @@ def test_collect_ocr_region_rejects_bbox_outside_the_page(sample_pdf_with_toc: P
     assert excinfo.value.code == ErrorCode.ARGUMENT
 
 
+def test_region_geometry_error_wins_over_missing_tools(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    # A bad bbox is an argument error even when the OCR tools are absent,
+    # as on a bare CI runner.
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: None)
+    with pytest.raises(CalpdfError, match="does not intersect") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, pages="1", bbox="700,10,10,10")
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+def test_region_requires_tools_after_validating_the_bbox(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: None)
+    with pytest.raises(CalpdfError, match="not found on PATH") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, pages="1", bbox="10,10,100,50")
+    assert excinfo.value.code == ErrorCode.TOOL_MISSING
+
+
 @requires_ocr
 def test_region_ocr_reads_one_page(tmp_path: Path):
     path = _text_pdf(tmp_path, text="Region OCR text", pages=2)
@@ -838,3 +859,414 @@ def test_page_source_marks_redo_pages_as_ocr():
     assert ocr._page_source(1, selected, "redo", "", "") == "ocr-empty"
     assert ocr._page_source(1, selected, "skip", "same", "same") == "text"
     assert ocr._page_source(2, selected, "redo", "same", "same") == "text"
+
+
+# ---------------------------------------------------------------------------
+# Engine options
+# ---------------------------------------------------------------------------
+
+
+def _engine_command(**overrides) -> list[str]:
+    options = {
+        "lang": "eng",
+        "mode": "skip",
+        "dpi": 300,
+        "jobs": 1,
+        "pages": None,
+        "deskew": False,
+        "rotate_pages": False,
+        "clean": False,
+        "remove_background": False,
+        "invalidate_signatures": False,
+        "timeout": 0,
+    }
+    options.update(overrides)
+    return ocr._ocrmypdf_command(
+        "ocrmypdf",
+        Path("in.pdf"),
+        Path("out.pdf"),
+        Path("sidecar.txt"),
+        **options,
+    )
+
+
+def test_ocrmypdf_command_passes_psm_and_oem():
+    cmd = _engine_command(psm=6, oem=1)
+    assert cmd[cmd.index("--tesseract-pagesegmode") + 1] == "6"
+    assert cmd[cmd.index("--tesseract-oem") + 1] == "1"
+
+
+def test_ocrmypdf_command_leaves_engine_defaults_alone():
+    cmd = _engine_command()
+    assert "--tesseract-pagesegmode" not in cmd
+    assert "--tesseract-oem" not in cmd
+    assert cmd[cmd.index("--oversample") + 1] == "300"
+
+
+def test_tesseract_command_engine_options(tmp_path: Path):
+    image = tmp_path / "page.png"
+    cmd = ocr._tesseract_command("tesseract", image, "eng", psm=6, oem=1, tsv=True)
+    assert cmd == [
+        "tesseract",
+        str(image),
+        "stdout",
+        "-l",
+        "eng",
+        "--psm",
+        "6",
+        "--oem",
+        "1",
+        "tsv",
+    ]
+    assert ocr._tesseract_command("tesseract", image, "eng") == [
+        "tesseract",
+        str(image),
+        "stdout",
+        "-l",
+        "eng",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("psm", -1), ("psm", 14), ("oem", -1), ("oem", 4)],
+)
+def test_collect_ocr_rejects_invalid_engine_options(
+    sample_pdf_with_toc: Path, option: str, value: int
+):
+    with pytest.raises(CalpdfError) as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, **{option: value})
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+    assert option in str(excinfo.value)
+
+
+def test_cli_passes_engine_options(monkeypatch, sample_pdf_with_toc: Path):
+    captured: dict = {}
+
+    def fake_collect(input_pdf, **kwargs):
+        captured.update(kwargs)
+        return _payload()
+
+    monkeypatch.setattr(ocr, "collect_ocr", fake_collect)
+    result = runner.invoke(
+        app,
+        ["ocr", str(sample_pdf_with_toc), "--psm", "6", "--oem", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert captured["psm"] == 6
+    assert captured["oem"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Layout-aware OCR
+# ---------------------------------------------------------------------------
+
+
+def _box(x0: float, y0: float, x1: float, y1: float) -> dict:
+    return {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+
+
+def test_xy_cut_reads_columns_left_to_right():
+    heading = _box(100, 0, 900, 40)
+    left = [_box(100, 100, 400, 130), _box(100, 150, 400, 180)]
+    right = [_box(600, 100, 900, 130), _box(600, 150, 900, 180)]
+
+    groups = ocr._xy_cut([heading, *right, *left], threshold=50)
+
+    assert [len(group) for group in groups] == [1, 2, 2]
+    assert groups[0] == [heading]
+    assert groups[1] == left
+    assert groups[2] == right
+
+
+def test_xy_cut_handles_empty_input():
+    assert ocr._xy_cut([], threshold=10) == []
+
+
+def test_largest_gap():
+    assert ocr._largest_gap([(0, 10), (80, 100), (20, 30)], minimum=20) == (30, 80)
+    assert ocr._largest_gap([(0, 10), (20, 30)], minimum=20) is None
+    assert ocr._largest_gap([], minimum=20) is None
+
+
+def _tsv(records: list[dict]) -> str:
+    header = (
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\t"
+        "left\ttop\twidth\theight\tconf\ttext"
+    )
+    rows = [header]
+    for record in records:
+        rows.append(
+            "\t".join(
+                str(record.get(key, ""))
+                for key in (
+                    "level",
+                    "page",
+                    "block",
+                    "paragraph",
+                    "line",
+                    "word",
+                    "left",
+                    "top",
+                    "width",
+                    "height",
+                    "confidence",
+                    "text",
+                )
+            )
+        )
+    return "\n".join(rows)
+
+
+def _line(left: int, top: int, width: int, height: int = 20) -> dict:
+    return {
+        "level": 4,
+        "page": 1,
+        "block": 1,
+        "paragraph": 1,
+        "line": 1,
+        "word": 0,
+        "left": left,
+        "top": top,
+        "width": width,
+        "height": height,
+        "confidence": -1,
+        "text": "",
+    }
+
+
+def test_tsv_records_parse_lines_and_words():
+    data = _tsv(
+        [
+            _line(10, 20, 100),
+            {
+                **_line(10, 20, 40),
+                "level": 5,
+                "word": 1,
+                "confidence": 91.5,
+                "text": "hello",
+            },
+        ]
+    )
+    records = ocr._tsv_records(data)
+    assert len(records) == 2
+    assert records[0]["level"] == 4
+    assert (records[0]["x0"], records[0]["y0"], records[0]["x1"]) == (10, 20, 110)
+    assert records[1]["text"] == "hello"
+    assert records[1]["confidence"] == 91.5
+    assert [line["level"] for line in ocr._tsv_lines(records)] == [4]
+
+
+def _table_pdf(path: Path) -> Path:
+    """One page with a 3x3 text grid and a heading above it."""
+    pdf = pikepdf.Pdf.new()
+    font = pdf.make_indirect(
+        pikepdf.Dictionary(
+            {
+                "/Type": pikepdf.Name("/Font"),
+                "/Subtype": pikepdf.Name("/Type1"),
+                "/BaseFont": pikepdf.Name("/Helvetica"),
+                "/Encoding": pikepdf.Name("/WinAnsiEncoding"),
+            }
+        )
+    )
+    page = pdf.add_blank_page(page_size=(612, 792))
+    page.obj["/Resources"] = pikepdf.Dictionary(
+        {"/Font": pikepdf.Dictionary({"/F1": font})}
+    )
+    page.obj["/Contents"] = pdf.make_stream(
+        b"\n".join(
+            [
+                b"BT /F1 12 Tf 72 700 Td (Heading text) Tj ET",
+                b"BT /F1 11 Tf 82 650 Td (x) Tj ET",
+                b"BT /F1 11 Tf 202 650 Td (f) Tj ET",
+                b"BT /F1 11 Tf 82 630 Td (1) Tj ET",
+                b"BT /F1 11 Tf 202 630 Td (4) Tj ET",
+                b"0.5 w 75 660 m 420 660 l S 75 640 m 420 640 l S",
+                b"75 620 m 420 620 l S 75 600 m 420 600 l S",
+                b"75 600 m 75 660 l S 195 600 m 195 660 l S",
+                b"315 600 m 315 660 l S 420 600 m 420 660 l S",
+            ]
+        )
+    )
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+def test_layout_aware_page_orders_columns_and_table(monkeypatch, tmp_path: Path):
+    from calpdf.layout import collect_layout
+
+    path = _table_pdf(tmp_path / "table.pdf")
+    table = collect_layout(path)["layout"][0]["tables"][0]
+    table_top = table["y"]
+
+    calls: list[str] = []
+
+    def fake_run(cmd, timeout=None):
+        calls.append(cmd[0])
+        if cmd[0].endswith("pdftoppm"):
+            prefix = Path(cmd[-1])
+            Image.new("RGB", (1224, 1584), "white").save(prefix.with_suffix(".png"))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[-1] == "tsv":
+            # Two columns at the same heights, plus one line inside the table.
+            scale = 2.0
+            lines = [
+                _line(100, 100, 300),
+                _line(100, 150, 300),
+                _line(700, 100, 300),
+                _line(700, 150, 300),
+                _line(
+                    200,
+                    int(table_top * scale) + 10,
+                    500,
+                ),
+            ]
+            return subprocess.CompletedProcess(cmd, 0, _tsv(lines), "")
+        name = Path(cmd[1]).stem
+        if "-t" in name:
+            return subprocess.CompletedProcess(cmd, 0, "cell", "")
+        return subprocess.CompletedProcess(cmd, 0, f"block-{name}", "")
+
+    monkeypatch.setattr(ocr, "_run_command", fake_run)
+    with pdfplumber.open(path) as document:
+        text, regions = ocr._layout_aware_page(
+            path,
+            1,
+            document.pages[0],
+            dpi=144,
+            lang="eng",
+            tesseract_bin="tesseract",
+            pdftoppm_bin="pdftoppm",
+            psm=None,
+            oem=None,
+            timeout=0,
+            warnings=[],
+        )
+
+    assert regions >= 3
+    parts = text.splitlines()
+    assert parts[0].startswith("block-")
+    assert " | " in text
+    # Three rows of three cells.
+    assert text.count("cell") == 9
+
+
+def test_collect_layout_ocr_skips_pages_with_text(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    monkeypatch.setattr(ocr, "_require_tool", lambda name, hint: f"/usr/bin/{name}")
+    monkeypatch.setattr(ocr, "_check_language", lambda lang, binary: None)
+    monkeypatch.setattr(ocr, "_backend_version", lambda binary: "5.5.5")
+    monkeypatch.setattr(ocr, "read_page_text", lambda path: ["existing"] * 5)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("layout OCR must not run on a page with text")
+
+    monkeypatch.setattr(ocr, "_layout_aware_page", unexpected)
+    result = ocr.collect_layout_ocr(sample_pdf_with_toc)
+
+    assert result["layoutAware"] is True
+    assert result["backend"] == "tesseract"
+    assert result["ocrPages"] == []
+    assert result["skippedPages"] == [1, 2, 3, 4, 5]
+    assert all(entry["source"] == "text" for entry in result["pageText"])
+    assert result["output"] is None
+    assert result["inPlace"] is False
+
+
+def test_collect_layout_ocr_force_runs_every_page(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    monkeypatch.setattr(ocr, "_require_tool", lambda name, hint: f"/usr/bin/{name}")
+    monkeypatch.setattr(ocr, "_check_language", lambda lang, binary: None)
+    monkeypatch.setattr(ocr, "_backend_version", lambda binary: "5.5.5")
+    monkeypatch.setattr(ocr, "read_page_text", lambda path: ["old"] * 5)
+    monkeypatch.setattr(
+        ocr, "_layout_aware_page", lambda *args, **kwargs: ("new text", 3)
+    )
+    result = ocr.collect_layout_ocr(sample_pdf_with_toc, mode="force", psm=6, oem=1)
+
+    assert result["ocrPages"] == [1, 2, 3, 4, 5]
+    assert result["skippedPages"] == []
+    assert result["psm"] == 6
+    assert result["oem"] == 1
+    entry = result["pageText"][0]
+    assert entry["source"] == "ocr"
+    assert entry["regionCount"] == 3
+    assert entry["originalText"] == "old"
+
+
+def test_collect_layout_ocr_min_text_chars_reprocesses_short_pages(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    monkeypatch.setattr(ocr, "_require_tool", lambda name, hint: f"/usr/bin/{name}")
+    monkeypatch.setattr(ocr, "_check_language", lambda lang, binary: None)
+    monkeypatch.setattr(ocr, "_backend_version", lambda binary: "5.5.5")
+    monkeypatch.setattr(ocr, "read_page_text", lambda path: ["cap"] * 5)
+    seen: list[int] = []
+
+    def fake_page(input_pdf, number, *args, **kwargs):
+        seen.append(number)
+        return ("", 2)
+
+    monkeypatch.setattr(ocr, "_layout_aware_page", fake_page)
+    result = ocr.collect_layout_ocr(sample_pdf_with_toc, min_text_chars=10, pages="1-2")
+
+    assert seen == [1, 2]
+    assert result["ocrPages"] == [1, 2]
+    assert result["pageText"][0]["source"] == "ocr-empty"
+
+
+@pytest.mark.parametrize("target", ["pdf_output", "in_place"])
+def test_layout_aware_refuses_write_targets(
+    sample_pdf_with_toc: Path, tmp_path: Path, target: str
+):
+    options = (
+        {"pdf_output": tmp_path / "out.pdf"}
+        if target == "pdf_output"
+        else {"in_place": True}
+    )
+    with pytest.raises(CalpdfError, match="text-only") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, layout_aware=True, **options)
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"bbox": "1,2,3,4"}, {"ocr_images": True}],
+)
+def test_layout_aware_refuses_incompatible_options(
+    sample_pdf_with_toc: Path, extra: dict
+):
+    with pytest.raises(CalpdfError, match="cannot be combined") as excinfo:
+        ocr.collect_ocr(sample_pdf_with_toc, layout_aware=True, **extra)
+    assert excinfo.value.code == ErrorCode.ARGUMENT
+
+
+def test_cli_passes_layout_aware(monkeypatch, sample_pdf_with_toc: Path):
+    captured: dict = {}
+
+    def fake_collect(input_pdf, **kwargs):
+        captured.update(kwargs)
+        return _payload(layoutAware=True)
+
+    monkeypatch.setattr(ocr, "collect_ocr", fake_collect)
+    result = runner.invoke(app, ["ocr", str(sample_pdf_with_toc), "--layout-aware"])
+    assert result.exit_code == 0, result.output
+    assert captured["layout_aware"] is True
+
+
+@requires_ocr
+def test_layout_aware_reads_a_scanned_page(tmp_path: Path):
+    path = _scanned_pdf(tmp_path, pages=1)
+    result = ocr.collect_ocr(path, mode="force", layout_aware=True, dpi=150, jobs=1)
+    assert result["layoutAware"] is True
+    assert result["backend"] == "tesseract"
+    assert result["ocrPages"] == [1]
+    entry = result["pageText"][0]
+    assert entry["source"] == "ocr"
+    assert entry["text"].strip()
+    assert entry["regionCount"] >= 1
+    assert result["output"] is None

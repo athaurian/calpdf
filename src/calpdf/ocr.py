@@ -22,8 +22,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+import pdfplumber
 import pikepdf
 import typer
+from PIL import Image
 
 from calpdf import output
 from calpdf.common import (
@@ -511,6 +513,9 @@ def _embedded_image_text(
     dpi: int,
     tesseract_bin: str,
     warnings: list[str],
+    *,
+    psm: int | None = None,
+    oem: int | None = None,
 ) -> list[dict[str, Any]]:
     """OCR image regions embedded in the selected pages.
 
@@ -583,7 +588,9 @@ def _embedded_image_text(
                         f"{page_number} image {index}."
                     )
                     continue
-                ocr = _run_command([tesseract_bin, str(png), "stdout", "-l", lang])
+                ocr = _run_command(
+                    _tesseract_command(tesseract_bin, png, lang, psm=psm, oem=oem)
+                )
                 if ocr.returncode != 0:
                     warnings.append(
                         f"Embedded-image OCR failed on page "
@@ -655,6 +662,9 @@ def _collect_region_ocr(
     dpi: int,
     lang: str,
     timeout: int,
+    *,
+    psm: int | None = None,
+    oem: int | None = None,
 ) -> dict[str, Any]:
     """OCR one region of one page and return the per-page report.
 
@@ -662,12 +672,8 @@ def _collect_region_ocr(
     displayed page. It is rendered with pdftoppm and recognized with
     Tesseract, the same pair used for embedded-image OCR.
     """
-    tesseract_bin = _require_tool(
-        "tesseract", "Install Tesseract with the language data you need."
-    )
-    pdftoppm_bin = _require_tool("pdftoppm", "Install Poppler for page rendering.")
-    _check_language(lang, tesseract_bin)
-
+    # Geometry validation comes first: a bad bbox must report a bad argument
+    # even on a machine where the OCR tools are not installed.
     page = pdf.pages[page_number - 1]
     x0, y0, x1, y1 = _page_box(page)
     page_width = x1 - x0
@@ -695,6 +701,12 @@ def _collect_region_ocr(
             f"--bbox was clamped to page {page_number}: "
             f"{clipped_width:g}x{clipped_height:g} points were OCRed."
         )
+
+    tesseract_bin = _require_tool(
+        "tesseract", "Install Tesseract with the language data you need."
+    )
+    pdftoppm_bin = _require_tool("pdftoppm", "Install Poppler for page rendering.")
+    _check_language(lang, tesseract_bin)
 
     scale = dpi / 72.0
     limit = timeout if timeout > 0 else None
@@ -735,7 +747,8 @@ def _collect_region_ocr(
                 {"tool": "pdftoppm", "exitCode": render.returncode},
             )
         recognized = _run_command(
-            [tesseract_bin, str(png), "stdout", "-l", lang], limit
+            _tesseract_command(tesseract_bin, png, lang, psm=psm, oem=oem),
+            limit,
         )
         if recognized.returncode != 0:
             raise CalpdfError(
@@ -785,6 +798,576 @@ def _collect_region_ocr(
 
 
 # ---------------------------------------------------------------------------
+# Layout-aware OCR
+# ---------------------------------------------------------------------------
+
+# A gutter or block gap must be at least this many median text-line heights
+# wide, and never narrower than the minimum in points, before the page is cut
+# there. The padding widens a region crop so Tesseract keeps edge glyphs.
+_LAYOUT_GAP_FACTOR = 2.5
+_LAYOUT_MIN_GAP_POINTS = 6.0
+_LAYOUT_PADDING_POINTS = 3.0
+# Table cell crops are inset so the surrounding border lines are not read as
+# glyph strokes, which makes Tesseract drop short cell text.
+_LAYOUT_CELL_INSET_POINTS = 1.0
+_LAYOUT_MAX_DEPTH = 12
+_PSM_VALUES = frozenset(range(0, 14))
+_OEM_VALUES = frozenset(range(0, 4))
+
+
+def _validate_engine_options(psm: int | None, oem: int | None) -> None:
+    """Reject a page segmentation mode or OCR engine mode Tesseract lacks."""
+    if psm is not None and psm not in _PSM_VALUES:
+        raise CalpdfError(
+            f"--psm must be between 0 and 13, got {psm}.",
+            ErrorCode.ARGUMENT,
+            {"psm": psm},
+        )
+    if oem is not None and oem not in _OEM_VALUES:
+        raise CalpdfError(
+            f"--oem must be between 0 and 3, got {oem}.",
+            ErrorCode.ARGUMENT,
+            {"oem": oem},
+        )
+
+
+def _tesseract_command(
+    tesseract_bin: str,
+    image: Path,
+    lang: str,
+    *,
+    psm: int | None = None,
+    oem: int | None = None,
+    tsv: bool = False,
+) -> list[str]:
+    """Build a Tesseract invocation for one image."""
+    cmd = [tesseract_bin, str(image), "stdout", "-l", lang]
+    if psm is not None:
+        cmd += ["--psm", str(psm)]
+    if oem is not None:
+        cmd += ["--oem", str(oem)]
+    if tsv:
+        cmd.append("tsv")
+    return cmd
+
+
+def _tsv_records(data: str) -> list[dict[str, Any]]:
+    """Parse Tesseract TSV output into records with pixel boxes."""
+    records: list[dict[str, Any]] = []
+    rows = data.splitlines()
+    if not rows:
+        return records
+    header = rows[0].split("\t")
+    for raw in rows[1:]:
+        values = raw.split("\t")
+        if len(values) < len(header):
+            continue
+        row = dict(zip(header, values, strict=False))
+        try:
+            records.append(
+                {
+                    "level": int(row["level"]),
+                    "block": int(row["block_num"]),
+                    "paragraph": int(row["par_num"]),
+                    "line": int(row["line_num"]),
+                    "word": int(row["word_num"]),
+                    "x0": float(row["left"]),
+                    "y0": float(row["top"]),
+                    "x1": float(row["left"]) + float(row["width"]),
+                    "y1": float(row["top"]) + float(row["height"]),
+                    "confidence": float(row["conf"]),
+                    "text": row["text"].strip(),
+                }
+            )
+        except (KeyError, ValueError):
+            continue
+    return records
+
+
+def _tsv_lines(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep line records with a usable box and their word text.
+
+    Tesseract leaves the text of line records empty, so the text is rebuilt
+    from the word records of the same block, paragraph and line.
+    """
+    words: dict[tuple[int, int, int], list[str]] = {}
+    for record in records:
+        if record["level"] == 5 and record["text"]:
+            key = (record["block"], record["paragraph"], record["line"])
+            words.setdefault(key, []).append(record["text"])
+    lines: list[dict[str, Any]] = []
+    for record in records:
+        if record["level"] != 4 or record["x1"] <= record["x0"]:
+            continue
+        if record["y1"] <= record["y0"]:
+            continue
+        key = (record["block"], record["paragraph"], record["line"])
+        lines.append({**record, "text": " ".join(words.get(key, []))})
+    return lines
+
+
+def _largest_gap(
+    intervals: list[tuple[float, float]], minimum: float
+) -> tuple[float, float] | None:
+    """Return the widest uncovered gap between *intervals*, if one is wide enough."""
+    if not intervals:
+        return None
+    ordered = sorted(intervals)
+    best: tuple[float, float] | None = None
+    end = ordered[0][1]
+    for start, stop in ordered[1:]:
+        width = start - end
+        if width >= minimum and (best is None or width > best[1] - best[0]):
+            best = (end, start)
+        end = max(end, stop)
+    return best
+
+
+def _xy_cut(
+    boxes: list[dict[str, Any]], threshold: float, depth: int = 0
+) -> list[list[dict[str, Any]]]:
+    """Split *boxes* into reading-order groups with recursive XY cuts.
+
+    A vertical cut separates columns (left group first), a horizontal cut
+    separates stacked bands (top group first). The widest gap wins, and a
+    vertical cut wins ties so column gutters are preferred.
+    """
+    if not boxes:
+        return []
+    if len(boxes) == 1 or depth >= _LAYOUT_MAX_DEPTH:
+        return [sorted(boxes, key=lambda box: (box["y0"], box["x0"]))]
+    vertical = _largest_gap([(box["x0"], box["x1"]) for box in boxes], threshold)
+    horizontal = _largest_gap([(box["y0"], box["y1"]) for box in boxes], threshold)
+    vertical_width = vertical[1] - vertical[0] if vertical else 0.0
+    horizontal_width = horizontal[1] - horizontal[0] if horizontal else 0.0
+    if vertical is not None and vertical_width >= horizontal_width:
+        left = [box for box in boxes if box["x0"] < vertical[0]]
+        right = [box for box in boxes if box["x0"] >= vertical[0]]
+        return _xy_cut(left, threshold, depth + 1) + _xy_cut(
+            right, threshold, depth + 1
+        )
+    if horizontal is not None:
+        top = [box for box in boxes if box["y0"] < horizontal[0]]
+        bottom = [box for box in boxes if box["y0"] >= horizontal[0]]
+        return _xy_cut(top, threshold, depth + 1) + _xy_cut(
+            bottom, threshold, depth + 1
+        )
+    return [sorted(boxes, key=lambda box: (box["y0"], box["x0"]))]
+
+
+def _union_box(boxes: list[dict[str, Any]]) -> tuple[float, float, float, float]:
+    return (
+        min(box["x0"] for box in boxes),
+        min(box["y0"] for box in boxes),
+        max(box["x1"] for box in boxes),
+        max(box["y1"] for box in boxes),
+    )
+
+
+def _crop(image: Image.Image, box: tuple[float, float, float, float]) -> Any:
+    """Crop *box* from *image*, clipped to the image bounds."""
+    left = max(0, int(round(box[0])))
+    top = max(0, int(round(box[1])))
+    right = min(image.width, int(round(box[2])))
+    bottom = min(image.height, int(round(box[3])))
+    if right <= left or bottom <= top:
+        return None
+    return image.crop((left, top, right, bottom))
+
+
+def _ocr_crop(
+    image: Image.Image,
+    workdir: Path,
+    name: str,
+    box: tuple[float, float, float, float],
+    tesseract_bin: str,
+    lang: str,
+    *,
+    psm: int,
+    oem: int | None,
+    timeout: int,
+    warnings: list[str],
+    label: str,
+) -> str:
+    """Crop one region, OCR it with *psm*, and return its text."""
+    crop = _crop(image, box)
+    if crop is None:
+        return ""
+    path = workdir / f"{name}.png"
+    crop.save(path)
+    result = _run_command(
+        _tesseract_command(tesseract_bin, path, lang, psm=psm, oem=oem),
+        timeout if timeout > 0 else None,
+    )
+    if result.returncode != 0:
+        warnings.append(f"Layout-aware OCR failed on {label}.")
+        return ""
+    return result.stdout.strip()
+
+
+def _inside(point: tuple[float, float], box: tuple[float, float, float, float]) -> bool:
+    return box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
+
+
+def _layout_aware_page(
+    input_pdf: Path,
+    page_number: int,
+    page: Any,
+    *,
+    dpi: int,
+    lang: str,
+    tesseract_bin: str,
+    pdftoppm_bin: str,
+    psm: int | None,
+    oem: int | None,
+    timeout: int,
+    warnings: list[str],
+) -> tuple[str, int]:
+    """OCR one page region by region in reading order.
+
+    The page is rendered once, Tesseract's TSV output gives the line boxes,
+    and pdfplumber's tables are treated as atomic regions. Lines inside a
+    table are dropped, the rest is grouped into blocks with XY cuts, and the
+    blocks and tables are ordered together with the same algorithm. Every
+    block and table cell is then OCRed from its own crop.
+    """
+    scale = dpi / 72.0
+    origin_x = float(page.bbox[0])
+    origin_y = float(page.bbox[1])
+    limit = timeout if timeout > 0 else None
+
+    def to_pixels(
+        box: tuple[float, float, float, float],
+    ) -> tuple[float, float, float, float]:
+        return (
+            (box[0] - origin_x) * scale,
+            (box[1] - origin_y) * scale,
+            (box[2] - origin_x) * scale,
+            (box[3] - origin_y) * scale,
+        )
+
+    with tempfile.TemporaryDirectory(prefix="calpdf-layout-ocr-") as tmp:
+        workdir = Path(tmp)
+        prefix = workdir / f"p{page_number:05d}"
+        render = _run_command(
+            [
+                pdftoppm_bin,
+                "-png",
+                "-r",
+                str(dpi),
+                "-f",
+                str(page_number),
+                "-l",
+                str(page_number),
+                "-singlefile",
+                str(input_pdf),
+                str(prefix),
+            ],
+            limit,
+        )
+        png = prefix.with_suffix(".png")
+        if render.returncode != 0 or not png.is_file():
+            raise CalpdfError(
+                _failure_message(
+                    "pdftoppm", render.returncode, _stderr_tail(render.stderr)
+                ),
+                ErrorCode.TOOL_FAILED,
+                {"tool": "pdftoppm", "exitCode": render.returncode},
+            )
+        with Image.open(png) as opened:
+            image = opened.convert("RGB")
+
+        recognized = _run_command(
+            _tesseract_command(tesseract_bin, png, lang, psm=psm, oem=oem, tsv=True),
+            limit,
+        )
+        if recognized.returncode != 0:
+            raise CalpdfError(
+                _failure_message(
+                    "tesseract",
+                    recognized.returncode,
+                    _stderr_tail(recognized.stderr),
+                ),
+                ErrorCode.TOOL_FAILED,
+                {"tool": "tesseract", "exitCode": recognized.returncode},
+            )
+        lines = _tsv_lines(_tsv_records(recognized.stdout))
+        tables_probe: list[Any] = []
+        try:
+            tables_probe = list(page.find_tables())
+        except Exception as exc:
+            warnings.append(
+                f"Page {page_number}: table detection failed: {message(exc)}"
+            )
+        if not lines and not tables_probe:
+            # No line geometry to segment: keep the whole-page result instead
+            # of dropping a page Tesseract can still read.
+            fallback = _run_command(
+                _tesseract_command(tesseract_bin, png, lang, psm=psm, oem=oem),
+                limit,
+            )
+            fallback_text = fallback.stdout.strip() if fallback.returncode == 0 else ""
+            if fallback_text:
+                warnings.append(
+                    f"Page {page_number}: layout segmentation found no lines. "
+                    "Used whole-page OCR."
+                )
+                return fallback_text, 1
+            return "", 0
+        line_height = sorted(line["y1"] - line["y0"] for line in lines)
+        median_height = (
+            line_height[len(line_height) // 2] if line_height else 12.0 * scale
+        )
+        threshold = max(
+            _LAYOUT_MIN_GAP_POINTS * scale, median_height * _LAYOUT_GAP_FACTOR
+        )
+
+        tables = tables_probe
+        table_boxes = [to_pixels(tuple(table.bbox)) for table in tables]
+
+        outside = [
+            line
+            for line in lines
+            if not any(
+                _inside(
+                    ((line["x0"] + line["x1"]) / 2, (line["y0"] + line["y1"]) / 2),
+                    box,
+                )
+                for box in table_boxes
+            )
+        ]
+        blocks = _xy_cut(outside, threshold)
+        atoms: list[dict[str, Any]] = [
+            {
+                "kind": "text",
+                "x0": box[0],
+                "y0": box[1],
+                "x1": box[2],
+                "y1": box[3],
+                "lines": block,
+            }
+            for block in blocks
+            for box in [_union_box(block)]
+        ]
+        atoms += [
+            {
+                "kind": "table",
+                "x0": box[0],
+                "y0": box[1],
+                "x1": box[2],
+                "y1": box[3],
+                "table": table,
+            }
+            for table, box in zip(tables, table_boxes, strict=True)
+        ]
+        ordered = [atom for group in _xy_cut(atoms, threshold) for atom in group]
+
+        padding = _LAYOUT_PADDING_POINTS * scale
+        cell_inset = _LAYOUT_CELL_INSET_POINTS * scale
+        region_texts: list[str] = []
+        cell_text: dict[tuple[float, ...], str] = {}
+        for index, atom in enumerate(ordered):
+            if atom["kind"] == "table":
+                rows: list[str] = []
+                for row in atom["table"].rows:
+                    cells: list[str] = []
+                    for cell in row.cells:
+                        if cell is None:
+                            cells.append("")
+                            continue
+                        box = tuple(to_pixels(tuple(cell)))
+                        key = tuple(round(value, 1) for value in box)
+                        if key not in cell_text:
+                            cell_text[key] = _ocr_crop(
+                                image,
+                                workdir,
+                                f"p{page_number:05d}-t{index:02d}-c{len(cell_text):03d}",
+                                (
+                                    box[0] + cell_inset,
+                                    box[1] + cell_inset,
+                                    box[2] - cell_inset,
+                                    box[3] - cell_inset,
+                                ),
+                                tesseract_bin,
+                                lang,
+                                psm=7 if box[3] - box[1] <= 2 * median_height else 6,
+                                oem=oem,
+                                timeout=timeout,
+                                warnings=warnings,
+                                label=f"page {page_number} table {index + 1}",
+                            )
+                        cells.append(cell_text[key])
+                    if any(cells):
+                        rows.append(" | ".join(cells))
+                if rows:
+                    region_texts.append("\n".join(rows))
+                continue
+            box = (atom["x0"], atom["y0"], atom["x1"], atom["y1"])
+            block_text = _ocr_crop(
+                image,
+                workdir,
+                f"p{page_number:05d}-b{index:03d}",
+                (
+                    box[0] - padding,
+                    box[1] - padding,
+                    box[2] + padding,
+                    box[3] + padding,
+                ),
+                tesseract_bin,
+                lang,
+                psm=7 if len(atom["lines"]) == 1 else 6,
+                oem=oem,
+                timeout=timeout,
+                warnings=warnings,
+                label=f"page {page_number} block {index + 1}",
+            )
+            if not block_text:
+                # Keep the first-pass words rather than dropping the block.
+                block_text = "\n".join(
+                    line["text"]
+                    for line in sorted(
+                        atom["lines"], key=lambda line: (line["y0"], line["x0"])
+                    )
+                    if line["text"]
+                )
+            region_texts.append(block_text)
+    return "\n".join(text for text in region_texts if text), len(ordered)
+
+
+def collect_layout_ocr(
+    input_pdf: Path,
+    *,
+    dpi: int = 300,
+    lang: str = "eng",
+    mode: str = OcrMode.skip.value,
+    pages: str | None = None,
+    min_text_chars: int = 0,
+    psm: int | None = None,
+    oem: int | None = None,
+    timeout: int = 0,
+) -> dict[str, Any]:
+    """OCR selected pages region by region and return the per-page report.
+
+    Text-only: the input PDF is never modified. Pages that already have text
+    are kept in skip mode unless they are shorter than *min_text_chars*.
+    Redo and force modes re-OCR every selected page.
+    """
+    input_pdf = input_pdf.expanduser()
+    _validate_input(input_pdf)
+    if dpi <= 0:
+        raise CalpdfError("--dpi must be positive.", ErrorCode.ARGUMENT)
+    if timeout < 0:
+        raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
+    if min_text_chars < 0:
+        raise CalpdfError("--min-text-chars must not be negative.", ErrorCode.ARGUMENT)
+    _validate_engine_options(psm, oem)
+    if mode not in {item.value for item in OcrMode}:
+        raise CalpdfError(
+            f"Unknown OCR mode '{mode}'. Choose skip, redo or force.",
+            ErrorCode.ARGUMENT,
+            {"mode": mode},
+        )
+
+    tesseract_bin = _require_tool(
+        "tesseract", "Install Tesseract with the language data you need."
+    )
+    pdftoppm_bin = _require_tool("pdftoppm", "Install Poppler for page rendering.")
+    _require_tool("pdftotext", "Install Poppler for text extraction.")
+    _check_language(lang, tesseract_bin)
+
+    with _open_pdf(input_pdf) as pdf:
+        page_count = len(pdf.pages)
+    if page_count == 0:
+        raise CalpdfError(
+            "Input PDF has no pages.", ErrorCode.INVALID_PDF, {"path": str(input_pdf)}
+        )
+    selected = (
+        list(range(1, page_count + 1))
+        if pages is None
+        else _parse_page_range(pages, page_count)
+    )
+    before = read_page_text(input_pdf)
+
+    warnings: list[str] = []
+    page_text: list[dict[str, Any]] = []
+    ocr_pages: list[int] = []
+    skipped_pages: list[int] = []
+    document = pdfplumber.open(
+        input_pdf,
+        pages=sorted(selected) if pages is not None else None,
+        raise_unicode_errors=False,
+    )
+    try:
+        available = {page.page_number: page for page in document.pages}
+        for number in range(1, page_count + 1):
+            old = before[number - 1] if number - 1 < len(before) else ""
+            must_ocr = number in selected and (
+                mode != OcrMode.skip.value
+                or not old.strip()
+                or len(old.strip()) < min_text_chars
+            )
+            if not must_ocr:
+                page_text.append({"page": number, "source": _SOURCE_TEXT, "text": old})
+                skipped_pages.append(number)
+                continue
+            text, regions = _layout_aware_page(
+                input_pdf,
+                number,
+                available[number],
+                dpi=dpi,
+                lang=lang,
+                tesseract_bin=tesseract_bin,
+                pdftoppm_bin=pdftoppm_bin,
+                psm=psm,
+                oem=oem,
+                timeout=timeout,
+                warnings=warnings,
+            )
+            source = _SOURCE_OCR if text.strip() else _SOURCE_OCR_EMPTY
+            entry: dict[str, Any] = {
+                "page": number,
+                "source": source,
+                "text": text,
+                "regionCount": regions,
+            }
+            if old.strip() and old != text:
+                entry["originalText"] = old
+            page_text.append(entry)
+            ocr_pages.append(number)
+    finally:
+        document.close()
+
+    if ocr_pages and all(not page_text[page - 1]["text"].strip() for page in ocr_pages):
+        warnings.append(
+            "OCR produced no text on any OCRed page. Check the scan quality "
+            "and the language."
+        )
+
+    version_lines = _backend_version(tesseract_bin).splitlines()
+    return {
+        "schemaVersion": 1,
+        "file": str(input_pdf),
+        "pages": page_count,
+        "backend": "tesseract",
+        "backendVersion": version_lines[0] if version_lines else "unknown",
+        "language": lang,
+        "lang": lang,
+        "mode": mode,
+        "dpi": dpi,
+        "layoutAware": True,
+        "psm": psm,
+        "oem": oem,
+        "ocrPages": ocr_pages,
+        "skippedPages": skipped_pages,
+        "pageText": page_text,
+        "output": None,
+        "inPlace": False,
+        "backup": None,
+        "warnings": warnings,
+    }
+
+
+# ---------------------------------------------------------------------------
 # The OCR pipeline
 # ---------------------------------------------------------------------------
 
@@ -806,6 +1389,8 @@ def _ocrmypdf_command(
     remove_background: bool,
     invalidate_signatures: bool,
     timeout: int,
+    psm: int | None = None,
+    oem: int | None = None,
 ) -> list[str]:
     cmd = [
         ocrmypdf_bin,
@@ -828,6 +1413,10 @@ def _ocrmypdf_command(
     ]
     if pages:
         cmd += ["--pages", _format_pages(pages)]
+    if psm is not None:
+        cmd += ["--tesseract-pagesegmode", str(psm)]
+    if oem is not None:
+        cmd += ["--tesseract-oem", str(oem)]
     if deskew:
         cmd.append("--deskew")
     if rotate_pages:
@@ -897,6 +1486,9 @@ def collect_ocr(
     timeout: int = 0,
     ocr_images: bool = False,
     min_text_chars: int = 0,
+    layout_aware: bool = False,
+    psm: int | None = None,
+    oem: int | None = None,
 ) -> dict[str, Any]:
     """OCR *input_pdf* and return the per-page report.
 
@@ -906,7 +1498,9 @@ def collect_ocr(
 
     ``bbox`` switches to region OCR: one rectangle of one page is rendered and
     recognized with Tesseract, the report echoes the bbox, and no PDF is
-    written.
+    written. ``layout_aware`` switches to layout-aware OCR, which segments each
+    page with pdfplumber geometry and Tesseract line boxes and OCRs every
+    region in reading order. It is text-only as well.
     """
     input_pdf = input_pdf.expanduser()
     _validate_input(input_pdf)
@@ -918,6 +1512,7 @@ def collect_ocr(
         raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
     if min_text_chars < 0:
         raise CalpdfError("--min-text-chars must not be negative.", ErrorCode.ARGUMENT)
+    _validate_engine_options(psm, oem)
     if force:
         mode = OcrMode.force.value
     if mode not in {item.value for item in OcrMode}:
@@ -925,6 +1520,35 @@ def collect_ocr(
             f"Unknown OCR mode '{mode}'. Choose skip, redo or force.",
             ErrorCode.ARGUMENT,
             {"mode": mode},
+        )
+
+    if layout_aware:
+        if bbox is not None:
+            raise CalpdfError(
+                "--layout-aware cannot be combined with --bbox.",
+                ErrorCode.ARGUMENT,
+            )
+        if ocr_images:
+            raise CalpdfError(
+                "--layout-aware cannot be combined with --ocr-images.",
+                ErrorCode.ARGUMENT,
+            )
+        if pdf_output is not None or in_place:
+            raise CalpdfError(
+                "--layout-aware is text-only and cannot be combined with "
+                "--pdf-output or --in-place.",
+                ErrorCode.ARGUMENT,
+            )
+        return collect_layout_ocr(
+            input_pdf,
+            dpi=dpi,
+            lang=lang,
+            mode=mode,
+            pages=pages,
+            min_text_chars=min_text_chars,
+            psm=psm,
+            oem=oem,
+            timeout=timeout,
         )
 
     if bbox is not None:
@@ -964,6 +1588,8 @@ def collect_ocr(
                 dpi,
                 lang,
                 timeout,
+                psm=psm,
+                oem=oem,
             )
 
     input_stat = input_pdf.stat()
@@ -1074,6 +1700,8 @@ def collect_ocr(
             remove_background=remove_background,
             invalidate_signatures=invalidate_signatures,
             timeout=timeout,
+            psm=psm,
+            oem=oem,
         )
         result = _run_command(cmd, timeout if timeout > 0 else None)
         _raise_for_ocrmypdf(result)
@@ -1101,6 +1729,8 @@ def collect_ocr(
                 remove_background=remove_background,
                 invalidate_signatures=invalidate_signatures,
                 timeout=timeout,
+                psm=psm,
+                oem=oem,
             )
             refined_result = _run_command(refined_cmd, timeout if timeout > 0 else None)
             _raise_for_ocrmypdf(refined_result)
@@ -1170,7 +1800,14 @@ def collect_ocr(
     image_text: list[dict[str, Any]] = []
     if ocr_images:
         image_text = _embedded_image_text(
-            input_pdf, selected, lang, dpi, tesseract_bin, warnings
+            input_pdf,
+            selected,
+            lang,
+            dpi,
+            tesseract_bin,
+            warnings,
+            psm=psm,
+            oem=oem,
         )
 
     report: dict[str, Any] = {
@@ -1331,6 +1968,32 @@ def ocr(
             "this many characters, such as a caption over a scan."
         ),
     ),
+    layout_aware: bool = typer.Option(
+        False,
+        "--layout-aware",
+        help=(
+            "Segment each page into columns, blocks and tables and OCR every "
+            "region in reading order. Text-only: refuses --pdf-output, "
+            "--in-place, --bbox and --ocr-images."
+        ),
+    ),
+    psm: int | None = typer.Option(
+        None,
+        "--psm",
+        help=(
+            "Tesseract page segmentation mode, 0-13. Passed to ocrmypdf as "
+            "--tesseract-pagesegmode and used directly by region and "
+            "layout-aware OCR."
+        ),
+    ),
+    oem: int | None = typer.Option(
+        None,
+        "--oem",
+        help=(
+            "Tesseract OCR engine mode, 0-3. Passed to ocrmypdf as "
+            "--tesseract-oem and used directly by region and layout-aware OCR."
+        ),
+    ),
     invalidate_signatures: bool = typer.Option(
         False,
         "--invalidate-signatures",
@@ -1370,6 +2033,11 @@ def ocr(
     recognized with Tesseract, and the report echoes the bbox. Region mode
     needs '--pages' with exactly one page and refuses '--pdf-output' and
     '--in-place'.
+
+    With '--layout-aware', each page is segmented into columns, blocks and
+    tables, and every region is OCRed in reading order. It is text-only and
+    refuses '--pdf-output', '--in-place', '--bbox' and '--ocr-images'. Use
+    '--psm' and '--oem' to tune the Tesseract engine.
     """
     try:
         result = collect_ocr(
@@ -1392,6 +2060,9 @@ def ocr(
             timeout=timeout,
             ocr_images=ocr_images,
             min_text_chars=min_text_chars,
+            layout_aware=layout_aware,
+            psm=psm,
+            oem=oem,
         )
         if fmt is OcrFormat.text:
             data = render_text(result) + "\n"
