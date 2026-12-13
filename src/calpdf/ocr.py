@@ -410,6 +410,205 @@ def ocr_page(
 
 
 # ---------------------------------------------------------------------------
+# Embedded-image OCR
+# ---------------------------------------------------------------------------
+
+# Images smaller than this many points on a side are icons or rules, and a
+# single image covering most of the page is a scan that the normal OCR handles.
+_IMAGE_MIN_POINTS = 20.0
+_IMAGE_PAGE_SHARE = 0.8
+
+
+def _matrix_product(
+    left: tuple[float, ...], right: tuple[float, ...]
+) -> tuple[float, ...]:
+    """Compose two PDF matrices, applying *right* first."""
+    a1, b1, c1, d1, e1, f1 = left
+    a2, b2, c2, d2, e2, f2 = right
+    return (
+        a1 * a2 + b1 * c2,
+        a1 * b2 + b1 * d2,
+        c1 * a2 + d1 * c2,
+        c1 * b2 + d1 * d2,
+        e1 * a2 + f1 * c2 + e2,
+        e1 * b2 + f1 * d2 + f2,
+    )
+
+
+def _apply_matrix(
+    matrix: tuple[float, ...], x: float, y: float
+) -> tuple[float, float]:
+    a, b, c, d, e, f = matrix
+    return (a * x + c * y + e, b * x + d * y + f)
+
+
+def _image_boxes(page: pikepdf.Page) -> list[tuple[float, float, float, float]]:
+    """Placement boxes of image XObjects, following q/Q/cm and form XObjects."""
+    boxes: list[tuple[float, float, float, float]] = []
+
+    def walk(
+        stream: Any,
+        resources: Any,
+        ctm: tuple[float, ...],
+        depth: int,
+    ) -> None:
+        stack: list[tuple[float, ...]] = []
+        for instruction in pikepdf.parse_content_stream(stream):
+            operator = str(instruction.operator)
+            operands = instruction.operands
+            if operator == "q":
+                stack.append(ctm)
+            elif operator == "Q":
+                ctm = stack.pop() if stack else (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+            elif operator == "cm":
+                matrix = tuple(float(value) for value in operands)
+                # Some producers omit the trailing translation zeros.
+                if len(matrix) == 4:
+                    matrix += (0.0, 0.0)
+                if len(matrix) != 6:
+                    continue
+                ctm = _matrix_product(matrix, ctm)
+            elif operator == "Do" and operands:
+                name = str(operands[0])
+                xobjects = resources.get(pikepdf.Name("/XObject"), {}) if resources else {}
+                xobject = xobjects.get(name)
+                if not isinstance(xobject, pikepdf.Stream):
+                    continue
+                subtype = xobject.get("/Subtype")
+                if subtype == pikepdf.Name("/Image"):
+                    corners = [
+                        _apply_matrix(ctm, x, y)
+                        for x in (0.0, 1.0)
+                        for y in (0.0, 1.0)
+                    ]
+                    xs = [point[0] for point in corners]
+                    ys = [point[1] for point in corners]
+                    boxes.append((min(xs), min(ys), max(xs), max(ys)))
+                elif subtype == pikepdf.Name("/Form") and depth < 4:
+                    matrix = tuple(
+                        float(value)
+                        for value in xobject.get("/Matrix", (1, 0, 0, 1, 0, 0))
+                    )
+                    walk(
+                        xobject,
+                        xobject.get("/Resources", resources),
+                        _matrix_product(matrix, ctm),
+                        depth + 1,
+                    )
+
+    walk(
+        page.obj,
+        page.obj.get("/Resources", {}),
+        (1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        0,
+    )
+    return boxes
+
+
+def _embedded_image_text(
+    input_pdf: Path,
+    selected: list[int],
+    lang: str,
+    dpi: int,
+    tesseract_bin: str,
+    warnings: list[str],
+) -> list[dict[str, Any]]:
+    """OCR image regions embedded in the selected pages.
+
+    The whole page is never rasterized: each image box is rendered from the
+    original page and passed to Tesseract on its own. Rotated pages are
+    skipped because Poppler renders them rotated while the boxes are in
+    unrotated page coordinates.
+    """
+    entries: list[dict[str, Any]] = []
+    scale = dpi / 72.0
+    with (
+        _open_pdf(input_pdf) as pdf,
+        tempfile.TemporaryDirectory(prefix="calpdf-imgocr-") as tmp,
+    ):
+        workdir = Path(tmp)
+        for page_number in selected:
+            page = pdf.pages[page_number - 1]
+            rotation = int(page.obj.get("/Rotate", 0)) % 360
+            if rotation != 0:
+                warnings.append(
+                    f"Embedded-image OCR skipped page {page_number}: "
+                    f"it is rotated {rotation} degrees."
+                )
+                continue
+            box_array = page.obj.get("/CropBox") or page.obj.get("/MediaBox")
+            x0, y0, x1, y1 = (float(value) for value in box_array)
+            page_area = max((x1 - x0) * (y1 - y0), 1.0)
+            index = 0
+            for bx0, by0, bx1, by1 in _image_boxes(page):
+                width = bx1 - bx0
+                height = by1 - by0
+                if width < _IMAGE_MIN_POINTS or height < _IMAGE_MIN_POINTS:
+                    continue
+                if width * height >= _IMAGE_PAGE_SHARE * page_area:
+                    continue
+                index += 1
+                prefix = workdir / f"p{page_number:05d}-i{index:02d}"
+                left = max(0, int(round((bx0 - x0) * scale)))
+                top = max(0, int(round((y1 - by1) * scale)))
+                render = _run_command(
+                    [
+                        "pdftoppm",
+                        "-png",
+                        "-r",
+                        str(dpi),
+                        "-cropbox",
+                        "-f",
+                        str(page_number),
+                        "-l",
+                        str(page_number),
+                        "-x",
+                        str(left),
+                        "-y",
+                        str(top),
+                        "-W",
+                        str(max(1, int(round(width * scale)))),
+                        "-H",
+                        str(max(1, int(round(height * scale)))),
+                        "-singlefile",
+                        str(input_pdf),
+                        str(prefix),
+                    ]
+                )
+                png = prefix.with_suffix(".png")
+                if render.returncode != 0 or not png.is_file():
+                    warnings.append(
+                        f"Embedded-image OCR could not render page "
+                        f"{page_number} image {index}."
+                    )
+                    continue
+                ocr = _run_command(
+                    [tesseract_bin, str(png), "stdout", "-l", lang]
+                )
+                if ocr.returncode != 0:
+                    warnings.append(
+                        f"Embedded-image OCR failed on page "
+                        f"{page_number} image {index}."
+                    )
+                    continue
+                text = ocr.stdout.strip()
+                if text:
+                    entries.append(
+                        {
+                            "page": page_number,
+                            "bbox": [
+                                round(bx0, 2),
+                                round(by0, 2),
+                                round(width, 2),
+                                round(height, 2),
+                            ],
+                            "text": text,
+                        }
+                    )
+    return entries
+
+
+# ---------------------------------------------------------------------------
 # The OCR pipeline
 # ---------------------------------------------------------------------------
 
@@ -514,6 +713,8 @@ def collect_ocr(
     in_place: bool = False,
     overwrite: bool = False,
     timeout: int = 0,
+    ocr_images: bool = False,
+    min_text_chars: int = 0,
 ) -> dict[str, Any]:
     """OCR *input_pdf* and return the per-page report.
 
@@ -529,6 +730,10 @@ def collect_ocr(
         raise CalpdfError("--jobs must be positive.", ErrorCode.ARGUMENT)
     if timeout < 0:
         raise CalpdfError("--timeout must not be negative.", ErrorCode.ARGUMENT)
+    if min_text_chars < 0:
+        raise CalpdfError(
+            "--min-text-chars must not be negative.", ErrorCode.ARGUMENT
+        )
     if force:
         mode = OcrMode.force.value
     if mode not in {item.value for item in OcrMode}:
@@ -620,6 +825,16 @@ def collect_ocr(
         version = _backend_version(ocrmypdf_bin)
 
         before = read_page_text(input_pdf)
+        # Pages with only a caption or a stray word still count as "text" to
+        # ocrmypdf skip mode. min_text_chars re-OCRs them with force in a
+        # second pass over the first output.
+        low_text: list[int] = []
+        if min_text_chars > 0 and mode == OcrMode.skip.value:
+            low_text = [
+                page
+                for page in selected
+                if len(before[page - 1].strip()) < min_text_chars
+            ]
         cmd = _ocrmypdf_command(
             ocrmypdf_bin,
             input_pdf,
@@ -645,6 +860,35 @@ def collect_ocr(
                 ErrorCode.TOOL_FAILED,
                 {"exitCode": result.returncode},
             )
+        if low_text:
+            refined = workdir / "ocr-refined.pdf"
+            refined_cmd = _ocrmypdf_command(
+                ocrmypdf_bin,
+                temp_pdf,
+                refined,
+                workdir / "sidecar-refined.txt",
+                lang=lang,
+                mode=OcrMode.force.value,
+                dpi=dpi,
+                jobs=jobs,
+                pages=low_text,
+                deskew=deskew,
+                rotate_pages=rotate_pages,
+                clean=clean,
+                remove_background=remove_background,
+                invalidate_signatures=invalidate_signatures,
+                timeout=timeout,
+            )
+            refined_result = _run_command(
+                refined_cmd, timeout if timeout > 0 else None
+            )
+            _raise_for_ocrmypdf(refined_result)
+            if refined.is_file():
+                temp_pdf = refined
+            else:
+                warnings.append(
+                    "The second OCR pass for low-text pages produced no output."
+                )
         after = read_page_text(temp_pdf)
 
         selected_set = set(selected)
@@ -655,7 +899,16 @@ def collect_ocr(
             old = before[index - 1] if index - 1 < len(before) else ""
             new = after[index - 1] if index - 1 < len(after) else ""
             source = _page_source(index, selected_set, mode, old, new)
-            page_text.append({"page": index, "source": source, "text": new})
+            entry: dict[str, Any] = {
+                "page": index,
+                "source": source,
+                "text": new,
+            }
+            # force and the min-text second pass replace the old layer, so
+            # keep the original text in the report instead of losing it.
+            if old.strip() and old != new:
+                entry["originalText"] = old
+            page_text.append(entry)
             if source in _OCR_SOURCES:
                 ocr_pages.append(index)
             else:
@@ -693,7 +946,13 @@ def collect_ocr(
                     ) from exc
             output_path = target
 
-    return {
+    image_text: list[dict[str, Any]] = []
+    if ocr_images:
+        image_text = _embedded_image_text(
+            input_pdf, selected, lang, dpi, tesseract_bin, warnings
+        )
+
+    report: dict[str, Any] = {
         "schemaVersion": 1,
         "file": str(input_pdf),
         "pages": page_count,
@@ -711,6 +970,12 @@ def collect_ocr(
         "backup": str(backup) if backup is not None else None,
         "warnings": warnings,
     }
+    if ocr_images:
+        report["imageText"] = image_text
+        report["imageOcrPages"] = sorted(
+            {entry["page"] for entry in image_text}
+        )
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -814,6 +1079,22 @@ def ocr(
         "--remove-background",
         help="Remove gray or color backgrounds before OCR.",
     ),
+    ocr_images: bool = typer.Option(
+        False,
+        "--ocr-images",
+        help=(
+            "OCR images embedded in the selected pages and report their text "
+            "in imageText, without rasterizing the whole page."
+        ),
+    ),
+    min_text_chars: int = typer.Option(
+        0,
+        "--min-text-chars",
+        help=(
+            "In skip mode, re-OCR pages whose existing text is shorter than "
+            "this many characters, such as a caption over a scan."
+        ),
+    ),
     invalidate_signatures: bool = typer.Option(
         False,
         "--invalidate-signatures",
@@ -867,6 +1148,8 @@ def ocr(
             in_place=in_place,
             overwrite=overwrite,
             timeout=timeout,
+            ocr_images=ocr_images,
+            min_text_chars=min_text_chars,
         )
         if fmt is OcrFormat.text:
             data = render_text(result) + "\n"

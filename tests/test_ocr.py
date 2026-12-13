@@ -144,6 +144,64 @@ def _scanned_pdf(
     return out
 
 
+def _text_image(tmp_path: Path, text: str = "Embedded caption text") -> Path:
+    """A PNG of rendered text, sized for embedding as a small image."""
+    work = tmp_path / "image-source"
+    work.mkdir(exist_ok=True)
+    source = work / "source.pdf"
+    pdf = pikepdf.Pdf.new()
+    page = pdf.add_blank_page(page_size=(300, 80))
+    font = pdf.make_indirect(
+        pikepdf.Dictionary(
+            {
+                "/Type": pikepdf.Name("/Font"),
+                "/Subtype": pikepdf.Name("/Type1"),
+                "/BaseFont": pikepdf.Name("/Helvetica"),
+            }
+        )
+    )
+    page.obj["/Resources"] = pikepdf.Dictionary(
+        {"/Font": pikepdf.Dictionary({"/F1": font})}
+    )
+    content = f"BT /F1 28 Tf 10 25 Td ({text}) Tj ET".encode()
+    page.obj["/Contents"] = pdf.make_stream(content)
+    pdf.save(source)
+    pdf.close()
+    return _render_png(source, work / "text", 1)
+
+
+def _add_image_region(
+    pdf: pikepdf.Pdf,
+    image_path: Path,
+    rect: tuple[float, float, float, float],
+) -> None:
+    """Add a page with a text line and one embedded image at *rect*."""
+    _add_text_page(pdf, "Already has a text layer")
+    page = pdf.pages[-1]
+    image = Image.open(image_path).convert("RGB")
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", quality=95)
+    stream = pdf.make_stream(buffer.getvalue())
+    stream["/Type"] = pikepdf.Name("/XObject")
+    stream["/Subtype"] = pikepdf.Name("/Image")
+    stream["/Width"] = image.width
+    stream["/Height"] = image.height
+    stream["/ColorSpace"] = pikepdf.Name("/DeviceRGB")
+    stream["/BitsPerComponent"] = 8
+    stream["/Filter"] = pikepdf.Name("/DCTDecode")
+    x, y, width, height = rect
+    resources = page.obj.get("/Resources", pikepdf.Dictionary())
+    resources[pikepdf.Name("/XObject")] = pikepdf.Dictionary({"/Im0": stream})
+    page.obj["/Resources"] = resources
+    image_content = pdf.make_stream(
+        f"q {width} 0 0 {height} {x} {y} cm /Im0 Do Q".encode()
+    )
+    existing = page.obj.get("/Contents")
+    page.obj["/Contents"] = pdf.make_indirect(
+        pikepdf.Array([existing, image_content])
+    )
+
+
 def _mixed_pdf(tmp_path: Path) -> Path:
     """One born-digital page followed by two scanned pages."""
     work = tmp_path / "mixed"
@@ -402,6 +460,54 @@ def test_page_subset(tmp_path: Path):
     assert result["ocrPages"] == [2, 3]
     assert result["skippedPages"] == [1]
     assert result["pageText"][0]["source"] == "text"
+
+
+@requires_ocr
+def test_ocr_images_reads_embedded_image_text(tmp_path: Path):
+    image = _text_image(tmp_path)
+    path = tmp_path / "with-image.pdf"
+    pdf = pikepdf.Pdf.new()
+    _add_image_region(pdf, image, (72, 500, 300, 80))
+    pdf.save(path)
+    pdf.close()
+    result = ocr.collect_ocr(path, ocr_images=True, jobs=1)
+    _assert_contract(result)
+    assert result["imageOcrPages"] == [1]
+    assert result["imageText"]
+    entry = result["imageText"][0]
+    assert entry["page"] == 1
+    assert entry["bbox"][2] > 200
+    assert "caption" in entry["text"].lower()
+
+
+@requires_ocr
+def test_ocr_images_is_opt_in(tmp_path: Path):
+    image = _text_image(tmp_path)
+    path = tmp_path / "with-image.pdf"
+    pdf = pikepdf.Pdf.new()
+    _add_image_region(pdf, image, (72, 500, 300, 80))
+    pdf.save(path)
+    pdf.close()
+    result = ocr.collect_ocr(path, jobs=1)
+    assert "imageText" not in result
+    assert "imageOcrPages" not in result
+
+
+@requires_ocr
+def test_min_text_chars_ocrs_caption_only_pages(tmp_path: Path):
+    image = _text_image(tmp_path)
+    path = tmp_path / "caption.pdf"
+    pdf = pikepdf.Pdf.new()
+    _add_image_region(pdf, image, (72, 500, 300, 80))
+    pdf.save(path)
+    pdf.close()
+    kept = ocr.collect_ocr(path, jobs=1)
+    assert kept["pageText"][0]["source"] == "text"
+    forced = ocr.collect_ocr(path, min_text_chars=40, jobs=1)
+    entry = forced["pageText"][0]
+    assert entry["source"] == "ocr"
+    assert entry["originalText"].strip()
+    assert forced["ocrPages"] == [1]
 
 
 @requires_ocr
