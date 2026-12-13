@@ -42,10 +42,10 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "pytest",
-    "ruff",
-    "mypy",
-    "zensical==0.1.5",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "mypy>=2.4.1",
+    "zensical==0.1.6",
     "hypothesis>=6.173.2",
     "cryptography",
 ]
