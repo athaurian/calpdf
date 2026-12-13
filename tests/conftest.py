@@ -11,6 +11,12 @@ from calpdf import output as _output_module
 
 
 @pytest.fixture(autouse=True)
+def _wide_terminal(monkeypatch):
+    """Pin the rendered width so error-message wrapping does not depend on the host."""
+    monkeypatch.setenv("COLUMNS", "200")
+
+
+@pytest.fixture(autouse=True)
 def _reset_output():
     """Reset the output module to defaults before each test.
 
