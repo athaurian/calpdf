@@ -32,7 +32,7 @@ def test_command_list_matches_the_registered_cli():
 
     registered = {command.name for command in app.registered_commands}
     names = capabilities.command_names()
-    assert len(names) == 24
+    assert len(names) == 25
     assert len(set(names)) == len(names)
     assert set(names) == registered
     assert list(names) == sorted(names)

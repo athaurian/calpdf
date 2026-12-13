@@ -61,6 +61,7 @@ tool the command requires is installed, so check `externalTools` as well.
     "fill-form",
     "form-fields",
     "info",
+    "layout",
     "link-refs",
     "merge-pages",
     "ocr",

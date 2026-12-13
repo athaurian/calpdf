@@ -26,6 +26,7 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
     "fill-form",
     "form-fields",
     "info",
+    "layout",
     "link-refs",
     "merge-pages",
     "ocr",
