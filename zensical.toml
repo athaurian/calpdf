@@ -41,6 +41,7 @@ nav = [
       { "link-refs" = "commands/link-refs.md" },
       { "ocr" = "commands/ocr.md" },
       { "search" = "commands/search.md" },
+      { "structure" = "commands/structure.md" },
       { "annotations" = "commands/annotations.md" },
       { "Page operations" = "commands/pages.md" },
       { "Forms" = "commands/forms.md" },

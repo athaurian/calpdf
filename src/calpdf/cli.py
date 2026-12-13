@@ -19,6 +19,7 @@ from calpdf import (
     replace,
     restore,
     search,
+    structure,
     toc,
 )
 from calpdf.output import configure
@@ -121,6 +122,7 @@ app.command("apply-toc", epilog=TOC_JSON_FORMAT)(toc.apply_toc)
 app.command("restore")(restore.main)
 app.command("capabilities")(capabilities.main)
 app.command("search")(search.main)
+app.command("structure")(structure.main)
 app.command("annotations")(annotations.main)
 app.command("extract-pages")(pages.extract_pages)
 app.command("merge-pages")(pages.merge_pages)

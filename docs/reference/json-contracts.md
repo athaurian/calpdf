@@ -2,7 +2,7 @@
 
 calpdf writes machine-readable output for front ends such as the pdf-tools OpenCode plugin, so that output is a contract. Every command object payload carries `schemaVersion`, set to `1` for the contract described here. The ToC interchange commands are the exception: `export-toc` and `enrich-toc` emit a bare JSON array (see [ToC JSON format](toc-json-format.md)). Field additions keep existing keys so an older reader can ignore unknown ones.
 
-Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERRORS=1` is active, calpdf errors (exit code 1) write one JSON object to stderr, described under [Error envelope](#error-envelope). Typer usage errors (exit code 2) emit a `CALPDF-E002` envelope in the same mode. Default `--format` varies by command: `info`, `audit-toc`, `apply-toc`, and the page operations default to `text`, while `capabilities`, `ocr`, `search`, `annotations`, `link-refs`, `export-toc`, `enrich-toc`, `form-fields`, and `fill-form` default to `json`.
+Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERRORS=1` is active, calpdf errors (exit code 1) write one JSON object to stderr, described under [Error envelope](#error-envelope). Typer usage errors (exit code 2) emit a `CALPDF-E002` envelope in the same mode. Default `--format` varies by command: `info`, `audit-toc`, `apply-toc`, and the page operations default to `text`, while `capabilities`, `ocr`, `search`, `structure`, `annotations`, `link-refs`, `export-toc`, `enrich-toc`, `form-fields`, and `fill-form` default to `json`.
 
 ## Capabilities
 
@@ -35,7 +35,8 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
     "rotate-pages",
     "search",
     "set-cover",
-    "split-pages"
+    "split-pages",
+    "structure"
   ],
   "features": {
     "ocr": true,
@@ -361,6 +362,7 @@ One object with the per-page OCR result.
 - **`skippedPages`** lists the remaining pages, including pages outside `--pages`.
 - **`pageText[].source`** is `text`, `ocr`, or `ocr-empty`.
 - **`lang`** and **`language`** both carry the Tesseract language code, and `language` is the name used by the contract.
+- **Region mode** (`--bbox`) sets `mode` to `region` and `backend` to `tesseract`, echoes the requested rectangle as `bbox`, and keeps one `pageText` record per page with only the selected page carrying the region text.
 
 | Field            | Meaning                                      |
 | :--------------- | :------------------------------------------- |
@@ -373,6 +375,7 @@ One object with the per-page OCR result.
 | `inPlace`        | Whether the PDF was replaced in place        |
 | `backup`         | Backup path for an in-place write, or `null` |
 | `warnings`       | Non-fatal messages                           |
+| `bbox`           | Requested region `[x, y, width, height]`, only in region mode |
 
 ### `search`
 
@@ -439,9 +442,34 @@ One object with one record per annotation, in page and `/Annots` order.
 }
 ```
 
-- Every optional annotation field is `null` when absent or malformed
+- Every optional annotation field is `null` when absent or malformed.
 - **`isWidget`** marks form widgets, which are excluded unless `--include-widgets` is set.
 - **`warnings`** lists skipped entries, such as an `/Annots` value that is not an array.
+
+### `structure`
+
+One object with the structure tree entries of a tagged PDF, in tree order.
+
+```json
+{
+  "schemaVersion": 1,
+  "file": "quiz.pdf",
+  "pages": 4,
+  "tagged": true,
+  "entries": [
+    { "page": 1, "role": "Document", "alt": null, "actualText": null },
+    { "page": 1, "role": "H1", "alt": null, "actualText": "Question 1" },
+    { "page": 2, "role": "Formula", "alt": "\\overline{A \\cup B}", "actualText": null }
+  ],
+  "warnings": []
+}
+```
+
+- **`page`** is the 1-based page number from `/Pg`, inherited from the parent element, or `null` when it cannot be resolved.
+- **`role`** is the `/S` role name without the leading slash.
+- **`alt`** and **`actualText`** are the `/Alt` and `/ActualText` strings, or `null` when absent or empty.
+- **`tagged`** is `false` when the document has no usable `/StructTreeRoot`.
+- **`warnings`** lists skipped kids, cycles, and truncation at the depth limit.
 
 ### Page operations
 

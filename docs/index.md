@@ -27,6 +27,7 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | [`restore`](commands/restore.md)                                        | Revert an [in-place edit](glossary.md#in-place-command) from its `.bak` file                                                    |
 | [`capabilities`](commands/capabilities.md)                              | Report the contract version, available commands, feature flags, and external tools                                             |
 | [`search`](commands/search.md)                                          | Search page text with literal or regular expression patterns                                                                   |
+| [`structure`](commands/structure.md)                                    | Show a tagged PDF's structure tree text with role, page, `/Alt`, and `/ActualText`                                              |
 | [`annotations`](commands/annotations.md)                                | Inventory the annotations attached to PDF pages                                                                                |
 | [`extract-pages`](commands/pages.md#extract-pages)                      | Copy selected pages into a new PDF, in the order given                                                                          |
 | [`merge-pages`](commands/pages.md#merge-pages)                          | Merge PDFs into one, keeping every page                                                                                         |

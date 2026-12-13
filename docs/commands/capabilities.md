@@ -70,7 +70,8 @@ tool the command requires is installed, so check `externalTools` as well.
     "rotate-pages",
     "search",
     "set-cover",
-    "split-pages"
+    "split-pages",
+    "structure"
   ],
   "features": {
     "ocr": true,
