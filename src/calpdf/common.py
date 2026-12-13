@@ -9,7 +9,7 @@ import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Executor
 from pathlib import Path
-from typing import Optional, TypeVar
+from typing import TypeVar
 
 from calpdf import output
 from calpdf.errors import AppError, ErrorCode, message
@@ -176,7 +176,7 @@ def warn_about_recovery(pdf: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def detect_swap(input_pdf: Path, image_path: Path) -> Optional[str]:
+def detect_swap(input_pdf: Path, image_path: Path) -> str | None:
     pdf_exts = {".pdf"}
     img_exts = {".png", ".jpg", ".jpeg"}
     in_ext = input_pdf.suffix.lower()
@@ -221,7 +221,7 @@ class ToolFailedError(AppError):
         self,
         command: str,
         *,
-        exit_code: Optional[int] = None,
+        exit_code: int | None = None,
         stderr: str = "",
         timed_out: bool = False,
     ):
@@ -263,7 +263,7 @@ def _as_text(value: object) -> str:
 def run_tool(
     command: str,
     args: Sequence[str] = (),
-    timeout: Optional[float] = None,
+    timeout: float | None = None,
 ) -> tuple[str, str]:
     """Run *command* with *args* and return ``(stdout, stderr)``.
 
@@ -336,8 +336,8 @@ def atomic_replace(
     target: Path,
     writer: Callable[[Path], object],
     *,
-    expected_stat: Optional[os.stat_result] = None,
-    mode: Optional[int] = None,
+    expected_stat: os.stat_result | None = None,
+    mode: int | None = None,
 ) -> None:
     """Replace *target* atomically with the output of *writer*.
 
@@ -389,7 +389,7 @@ def atomic_write(
     path: Path,
     writer: Callable[[Path], object],
     *,
-    expected_stat: Optional[os.stat_result] = None,
+    expected_stat: os.stat_result | None = None,
 ) -> None:
     """Write *path* atomically through *writer*.
 
@@ -452,7 +452,7 @@ def locked_path(path: Path) -> Iterator[Path]:
 
 
 @contextlib.contextmanager
-def locked_paths(*paths: Optional[Path]) -> Iterator[tuple[Path, ...]]:
+def locked_paths(*paths: Path | None) -> Iterator[tuple[Path, ...]]:
     """Hold exclusive locks for every path, in a deterministic order.
 
     Paths are resolved, deduplicated, and sorted before locking, so two
@@ -467,7 +467,7 @@ def locked_paths(*paths: Optional[Path]) -> Iterator[tuple[Path, ...]]:
 
 
 def require_absent_output(
-    path: Optional[Path], overwrite: bool, *, label: str = "Output"
+    path: Path | None, overwrite: bool, *, label: str = "Output"
 ) -> None:
     """Refuse to replace an existing file unless *overwrite* is set."""
     if path is None or overwrite:
@@ -484,8 +484,8 @@ def require_absent_output(
 
 @contextlib.contextmanager
 def guarded_output(
-    path: Optional[Path], overwrite: bool, *, label: str = "Output"
-) -> Iterator[Optional[Path]]:
+    path: Path | None, overwrite: bool, *, label: str = "Output"
+) -> Iterator[Path | None]:
     """Lock *path* and refuse to replace it unless *overwrite* is set.
 
     Yields the path, or None when there is no output file. The lock is held

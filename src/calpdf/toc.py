@@ -1,12 +1,13 @@
 import json
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
 
+from calpdf import document, errors, output
 from calpdf.common import (
     AppError,
     atomic_replace,
@@ -20,16 +21,15 @@ from calpdf.common import (
     validate_output_dir,
     warn_about_recovery,
 )
-from calpdf import document, errors, output
 from calpdf.errors import CalpdfError, ErrorCode
 
 
-class TocFormat(str, Enum):
+class TocFormat(StrEnum):
     json = "json"
     tree = "tree"
 
 
-class ApplyFormat(str, Enum):
+class ApplyFormat(StrEnum):
     text = "text"
     json = "json"
 
@@ -41,7 +41,7 @@ class TocWriteResult:
     pages: int
     bookmarks: int
     output_file: Path
-    backup_file: Optional[Path]
+    backup_file: Path | None
     in_place: bool
 
 
@@ -56,7 +56,7 @@ def _build_page_map(pdf: pikepdf.Pdf) -> dict[tuple[int, int], int]:
 
 def _page_number_from_array(
     dest: pikepdf.Array, page_map: dict[tuple[int, int], int]
-) -> Optional[int]:
+) -> int | None:
     if len(dest) == 0:
         return None
     try:
@@ -97,7 +97,7 @@ def _named_dest_maps(pdf: pikepdf.Pdf) -> tuple[dict[str, Any], dict[str, Any]]:
     return modern, legacy
 
 
-def _resolve_dest_value(dest, page_map: dict[tuple[int, int], int]) -> Optional[int]:
+def _resolve_dest_value(dest, page_map: dict[tuple[int, int], int]) -> int | None:
     if isinstance(dest, pikepdf.Array):
         return _page_number_from_array(dest, page_map)
 
@@ -113,8 +113,8 @@ def _resolve_named_destination(
     name: str,
     pdf: pikepdf.Pdf,
     page_map: dict[tuple[int, int], int],
-    maps: Optional[tuple[dict[str, Any], dict[str, Any]]] = None,
-) -> Optional[int]:
+    maps: tuple[dict[str, Any], dict[str, Any]] | None = None,
+) -> int | None:
     modern, legacy = maps if maps is not None else _named_dest_maps(pdf)
 
     found = modern.get(name)
@@ -134,8 +134,8 @@ def resolve_page_number(
     item,
     pdf: pikepdf.Pdf,
     page_map: dict[tuple[int, int], int],
-    maps: Optional[tuple[dict[str, Any], dict[str, Any]]] = None,
-) -> Optional[int]:
+    maps: tuple[dict[str, Any], dict[str, Any]] | None = None,
+) -> int | None:
     dest = item.destination
     if dest is not None:
         if isinstance(dest, pikepdf.Array):
@@ -411,8 +411,8 @@ def read_toc_file(toc_file: Path) -> Any:
 
 
 def _toc_target(
-    input_pdf: Path, output_pdf: Optional[Path], overwrite: bool = False
-) -> tuple[Path, Optional[Path], Path, bool]:
+    input_pdf: Path, output_pdf: Path | None, overwrite: bool = False
+) -> tuple[Path, Path | None, Path, bool]:
     """Resolve and validate the output, backup and source paths for a ToC.
 
     Returns ``(output_file, backup_file, source_file, in_place)``. The source
@@ -450,11 +450,11 @@ def _toc_target(
 def plan_toc(
     input_pdf: Path,
     entries: list[dict[str, Any]],
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     *,
     overwrite: bool = False,
     invalidate_signatures: bool = False,
-) -> tuple[int, int, Path, Optional[Path], bool]:
+) -> tuple[int, int, Path, Path | None, bool]:
     """Validate *entries* against the target document without writing.
 
     Returns ``(total_pages, bookmark_count, output_file, backup_file,
@@ -479,7 +479,7 @@ def plan_toc(
 def write_toc_result(
     input_pdf: Path,
     entries: list[dict[str, Any]],
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     *,
     overwrite: bool = False,
     invalidate_signatures: bool = False,
@@ -525,7 +525,7 @@ def write_toc_result(
 def write_toc(
     input_pdf: Path,
     entries: list[dict[str, Any]],
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     *,
     overwrite: bool = False,
     invalidate_signatures: bool = False,
@@ -547,7 +547,7 @@ def write_toc(
 
 def export_toc(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -603,7 +603,7 @@ def export_toc(
 def apply_toc(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
     toc_file: Path = typer.Argument(..., help="Path to the JSON ToC file"),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",

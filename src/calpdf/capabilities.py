@@ -12,8 +12,8 @@ import json
 import re
 import shutil
 import subprocess
-from enum import Enum
-from typing import Any, Optional
+from enum import StrEnum
+from typing import Any
 
 import typer
 
@@ -67,7 +67,7 @@ _EXTERNAL_TOOLS: dict[str, tuple[str, ...]] = {
 _VERSION_PATTERN = re.compile(r"\d+\.\d+(?:\.\d+)?")
 
 
-class CapabilitiesFormat(str, Enum):
+class CapabilitiesFormat(StrEnum):
     json = "json"
 
 
@@ -78,7 +78,7 @@ def _calpdf_version() -> str:
         return "unknown"
 
 
-def _tool_version(name: str, args: tuple[str, ...]) -> Optional[str]:
+def _tool_version(name: str, args: tuple[str, ...]) -> str | None:
     """Return the version of *name*, or None when it is missing or unparsable."""
     path = shutil.which(name)
     if path is None:

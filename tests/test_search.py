@@ -8,7 +8,8 @@ from typer.testing import CliRunner
 
 from calpdf import search
 from calpdf.common import AppError
-from calpdf.search import collect_search, main as search_command
+from calpdf.search import collect_search
+from calpdf.search import main as search_command
 
 app = typer.Typer()
 app.command("search")(search_command)

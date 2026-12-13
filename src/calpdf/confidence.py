@@ -40,7 +40,7 @@ cross-path blend.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from calpdf.textnorm import _prefix_depth
 
@@ -155,7 +155,7 @@ def reconciled_bucket(
     return 2
 
 
-def snapped_bucket(residual: Optional[int], bracketed: bool, snap_score: float) -> int:
+def snapped_bucket(residual: int | None, bracketed: bool, snap_score: float) -> int:
     """Bucket a snapped record by offset residual and bracket status.
 
     ``residual`` is the distance from the book's median ToC-to-body offset,
@@ -171,7 +171,7 @@ def snapped_bucket(residual: Optional[int], bracketed: bool, snap_score: float) 
     return 2
 
 
-def snapped_isolated_bucket(residual: Optional[int]) -> int:
+def snapped_isolated_bucket(residual: int | None) -> int:
     """Bucket an isolated snap by how far it sits from the median offset."""
     if residual is not None and residual <= _SNAP_NEAR:
         return 1
@@ -179,7 +179,7 @@ def snapped_isolated_bucket(residual: Optional[int]) -> int:
 
 
 def heading_bucket(
-    digital: bool, cadence: Optional[float], sequence_run: int, numbered: bool
+    digital: bool, cadence: float | None, sequence_run: int, numbered: bool
 ) -> int:
     """Bucket a heading record by cohort cadence and sequence regularity."""
     if digital:
@@ -187,7 +187,7 @@ def heading_bucket(
     return 0 if sequence_run >= _SEQUENCE_STRONG else 1
 
 
-def heading_tier(digital: bool, cadence: Optional[float], sequence_run: int) -> str:
+def heading_tier(digital: bool, cadence: float | None, sequence_run: int) -> str:
     """Assign one of the three heading tiers."""
     if digital and cadence is not None and _CADENCE_LOW <= cadence <= _CADENCE_HIGH:
         return HEADING_COHORT_DIGITAL
@@ -200,8 +200,8 @@ def level_confidence(
     level_source: str,
     level: int,
     max_depth: int,
-    toc_level: Optional[int] = None,
-    heading_level: Optional[int] = None,
+    toc_level: int | None = None,
+    heading_level: int | None = None,
     title: str = "",
 ) -> float:
     """Return how reliable the assigned depth is, independent of existence.
@@ -230,7 +230,7 @@ def level_confidence(
     return round(min(1.0, max(0.05, base)), 4)
 
 
-def median_offset(offsets: Sequence[int]) -> Optional[float]:
+def median_offset(offsets: Sequence[int]) -> float | None:
     """Return the median ToC-to-body offset, or None when there is none."""
     values = sorted(offsets)
     if not values:
@@ -241,7 +241,7 @@ def median_offset(offsets: Sequence[int]) -> Optional[float]:
     return (values[middle - 1] + values[middle]) / 2.0
 
 
-def offset_residual(offset: Optional[int], median: Optional[float]) -> Optional[int]:
+def offset_residual(offset: int | None, median: float | None) -> int | None:
     """Return the absolute residual of one offset from the book median."""
     if offset is None or median is None:
         return None

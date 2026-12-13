@@ -50,7 +50,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
@@ -156,8 +156,8 @@ class GroundTruthLink:
 
     source_page: int
     rect: tuple[float, float, float, float]
-    target_page: Optional[int]
-    dest_name: Optional[str]
+    target_page: int | None
+    dest_name: str | None
     text: str
     kind: str
 
@@ -178,7 +178,7 @@ class GeneratedLink:
 # ---------------------------------------------------------------------------
 
 
-def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Evaluate link-refs against the internal hyperref links of an arXiv corpus."
@@ -496,7 +496,7 @@ def _destination_page(
     page_index: dict[Any, int],
     named: dict[str, Any],
     depth: int = 0,
-) -> Optional[int]:
+) -> int | None:
     """Resolve a destination to a 1-based physical page number."""
     import pikepdf
 
@@ -523,7 +523,7 @@ def _destination_page(
     return None
 
 
-def _annotation_destination(annot: Any) -> tuple[Any, Optional[str]]:
+def _annotation_destination(annot: Any) -> tuple[Any, str | None]:
     """Return (destination, named destination key) for an internal link.
 
     External actions and links without a destination return ``(None, None)``.
@@ -548,7 +548,7 @@ def _annotation_destination(annot: Any) -> tuple[Any, Optional[str]]:
     return dest, name
 
 
-def _rect(value: Any) -> Optional[tuple[float, float, float, float]]:
+def _rect(value: Any) -> tuple[float, float, float, float] | None:
     """Normalize a PDF rectangle to (x0, y0, x1, y1)."""
     if value is None or len(value) != 4:
         return None
@@ -597,7 +597,7 @@ def _join_words(words: list[str]) -> str:
 
 
 def _anchor_text(
-    rect: Optional[tuple[float, float, float, float]],
+    rect: tuple[float, float, float, float] | None,
     page: int,
     geometry: Any,
     words: dict[int, list[tuple[float, float, float, float, str]]],
@@ -621,10 +621,10 @@ def _anchor_text(
 
 
 def classify_kind(
-    dest_name: Optional[str],
+    dest_name: str | None,
     text: str,
-    source_page: Optional[int] = None,
-    target_page: Optional[int] = None,
+    source_page: int | None = None,
+    target_page: int | None = None,
 ) -> str:
     """Classify one link's reference kind.
 
@@ -889,7 +889,7 @@ def _canonical_number(number: str, label: str = "") -> str:
     return ".".join(str(part) for part in key)
 
 
-def canonical_anchor(text: str) -> tuple[str, Optional[str]]:
+def canonical_anchor(text: str) -> tuple[str, str | None]:
     """Normalize an anchor such as ``Fig. 3`` to ``("figure 3", "3")``.
 
     Label synonyms fold to figure, table, section, appendix, chapter, page or
@@ -920,7 +920,7 @@ def _title_like(rest: str) -> bool:
     return len(stripped.split()) <= 12
 
 
-def _caption_match(label: str, number: str, target_text: str) -> Optional[str]:
+def _caption_match(label: str, number: str, target_text: str) -> str | None:
     """Return the target-page caption line for a figure/table/plate anchor.
 
     The number must be followed by caption punctuation (``:``, ``.`` or a
@@ -946,7 +946,7 @@ def _caption_match(label: str, number: str, target_text: str) -> Optional[str]:
     return None
 
 
-def _section_match(number: str, target_text: str) -> Optional[str]:
+def _section_match(number: str, target_text: str) -> str | None:
     """Return the target-page heading line for a section/appendix anchor.
 
     A literal ``Section 4.1`` mention is accepted anywhere. A bare heading
@@ -968,7 +968,7 @@ def _section_match(number: str, target_text: str) -> Optional[str]:
     return None
 
 
-def _margin_match(number: str, target_text: str) -> Optional[str]:
+def _margin_match(number: str, target_text: str) -> str | None:
     """Return the target-page margin line carrying a page anchor's number."""
     lines = [line.strip() for line in target_text.splitlines() if line.strip()]
     for line in [*lines[:2], *lines[-2:]]:
@@ -979,8 +979,8 @@ def _margin_match(number: str, target_text: str) -> Optional[str]:
 
 
 def pre_adjudicate(
-    anchor_label: str, number: Optional[str], target_text: str
-) -> Optional[tuple[str, str]]:
+    anchor_label: str, number: str | None, target_text: str
+) -> tuple[str, str] | None:
     """Deterministically verify an unmatched link against its target page.
 
     Returns ``(verdict, reason_code)`` when the target page carries a
@@ -1070,7 +1070,7 @@ class Adjudication:
         }
 
 
-def load_ledger(path: Optional[Path]) -> dict[AdjudicationKey, Adjudication]:
+def load_ledger(path: Path | None) -> dict[AdjudicationKey, Adjudication]:
     """Load the frozen ledger, last entry wins for a repeated key."""
     if path is None or not path.is_file():
         return {}
@@ -1312,7 +1312,7 @@ def write_mismatches(path: Path, records: list[dict[str, Any]]) -> int:
 def evaluate_paper(
     path: Path,
     args: argparse.Namespace,
-    ledger: Optional[dict[AdjudicationKey, Adjudication]] = None,
+    ledger: dict[AdjudicationKey, Adjudication] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one paper and return its metric counts.
 
@@ -1651,7 +1651,7 @@ def render_aggregate(records: list[dict[str, Any]]) -> list[str]:
 
 def evaluate_safe(
     item: tuple[Path, argparse.Namespace, dict[AdjudicationKey, Adjudication]],
-) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+) -> tuple[dict[str, Any] | None, str | None]:
     """Evaluate one paper, returning (record, error message) instead of raising."""
     path, args, ledger = item
     try:
@@ -1660,7 +1660,7 @@ def evaluate_safe(
         return None, f"{path.name}: {exc}"
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         if args.paths:

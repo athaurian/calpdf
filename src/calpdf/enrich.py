@@ -17,10 +17,10 @@ import tempfile
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
@@ -34,81 +34,209 @@ from calpdf.common import (
 )
 from calpdf.document import (
     Line as Line,
+)
+from calpdf.document import (
     Span as Span,
-    _SpanXmlParser as _SpanXmlParser,
+)
+from calpdf.document import (
     _decode as _decode,
+)
+from calpdf.document import (
     _is_bold as _is_bold,
+)
+from calpdf.document import (
     _make_span as _make_span,
+)
+from calpdf.document import (
     _merge_lines as _merge_lines,
+)
+from calpdf.document import (
     _parse_span_xml_strict as _parse_span_xml_strict,
+)
+from calpdf.document import (
     _parse_span_xml_tolerant as _parse_span_xml_tolerant,
+)
+from calpdf.document import (
     _spans_degenerate as _spans_degenerate,
+)
+from calpdf.document import (
+    _SpanXmlParser as _SpanXmlParser,
+)
+from calpdf.document import (
     parse_bbox_xml as parse_bbox_xml,
+)
+from calpdf.document import (
     parse_span_xml as parse_span_xml,
 )
 from calpdf.headings import (
-    Heading as Heading,
     _MARGIN_NUMBER as _MARGIN_NUMBER,
+)
+from calpdf.headings import (
     _NUMBERED_HEADING as _NUMBERED_HEADING,
+)
+from calpdf.headings import (
     _ROMAN_HEADING as _ROMAN_HEADING,
+)
+from calpdf.headings import (
+    Heading as Heading,
+)
+from calpdf.headings import (
     _assign_heading_levels as _assign_heading_levels,
+)
+from calpdf.headings import (
     _body_size as _body_size,
+)
+from calpdf.headings import (
     _heading_output_level as _heading_output_level,
+)
+from calpdf.headings import (
     _heading_validated as _heading_validated,
+)
+from calpdf.headings import (
     _looks_like_heading_text as _looks_like_heading_text,
+)
+from calpdf.headings import (
     _major_heading_levels as _major_heading_levels,
+)
+from calpdf.headings import (
     _margin_key as _margin_key,
+)
+from calpdf.headings import (
     _repeated_margin_text as _repeated_margin_text,
+)
+from calpdf.headings import (
     _repeated_text_margins as _repeated_text_margins,
+)
+from calpdf.headings import (
     heading_candidates as heading_candidates,
+)
+from calpdf.headings import (
     text_heading_candidates as text_heading_candidates,
 )
 from calpdf.hierarchy import (
     EntrySignals as EntrySignals,
+)
+from calpdf.hierarchy import (
     assign_global_levels as assign_global_levels,
 )
 from calpdf.pagemap import (
     PageSegment as PageSegment,
+)
+from calpdf.pagemap import (
     _build_label_index as _build_label_index,
+)
+from calpdf.pagemap import (
     _format_page_label as _format_page_label,
+)
+from calpdf.pagemap import (
     _line_numbers as _line_numbers,
+)
+from calpdf.pagemap import (
     _numeric_tail as _numeric_tail,
+)
+from calpdf.pagemap import (
     _page_number_tokens as _page_number_tokens,
+)
+from calpdf.pagemap import (
     _to_letters as _to_letters,
+)
+from calpdf.pagemap import (
     _to_roman as _to_roman,
+)
+from calpdf.pagemap import (
     check_page_labels as check_page_labels,
+)
+from calpdf.pagemap import (
     infer_segments as infer_segments,
+)
+from calpdf.pagemap import (
     map_printed_page as map_printed_page,
+)
+from calpdf.pagemap import (
     page_label_map as page_label_map,
+)
+from calpdf.pagemap import (
     page_labels_verified as page_labels_verified,
 )
 from calpdf.textnorm import (
     _CHAPTER_PREFIX as _CHAPTER_PREFIX,
+)
+from calpdf.textnorm import (
     _DOT_RUN as _DOT_RUN,
+)
+from calpdf.textnorm import (
     _PAGE_TOKEN as _PAGE_TOKEN,
+)
+from calpdf.textnorm import (
     _PURE_PAGE as _PURE_PAGE,
+)
+from calpdf.textnorm import (
     _ROMAN as _ROMAN,
+)
+from calpdf.textnorm import (
     _ROMAN_PREFIX as _ROMAN_PREFIX,
+)
+from calpdf.textnorm import (
     _ROMAN_VALUES as _ROMAN_VALUES,
+)
+from calpdf.textnorm import (
     _SECTION_PREFIX as _SECTION_PREFIX,
+)
+from calpdf.textnorm import (
     _STOPWORDS as _STOPWORDS,
-    _TitleFeatures as _TitleFeatures,
+)
+from calpdf.textnorm import (
     _compact as _compact,
+)
+from calpdf.textnorm import (
     _dice as _dice,
+)
+from calpdf.textnorm import (
     _feature_similarity as _feature_similarity,
+)
+from calpdf.textnorm import (
     _is_caps_line as _is_caps_line,
+)
+from calpdf.textnorm import (
     _label_level as _label_level,
+)
+from calpdf.textnorm import (
     _levenshtein as _levenshtein,
+)
+from calpdf.textnorm import (
     _normalize_space as _normalize_space,
+)
+from calpdf.textnorm import (
     _normalize_title as _normalize_title,
+)
+from calpdf.textnorm import (
     _numeric_prefix_depth as _numeric_prefix_depth,
+)
+from calpdf.textnorm import (
     _page_value as _page_value,
+)
+from calpdf.textnorm import (
     _prefix_depth as _prefix_depth,
+)
+from calpdf.textnorm import (
     _roman_to_int as _roman_to_int,
+)
+from calpdf.textnorm import (
     _significant_tokens as _significant_tokens,
+)
+from calpdf.textnorm import (
     _strip_numbering as _strip_numbering,
+)
+from calpdf.textnorm import (
     _title_features as _title_features,
+)
+from calpdf.textnorm import (
+    _TitleFeatures as _TitleFeatures,
+)
+from calpdf.textnorm import (
     _trigrams as _trigrams,
+)
+from calpdf.textnorm import (
     title_similarity as title_similarity,
 )
 from calpdf.toc import count_toc_entries, read_toc, validate_toc
@@ -127,9 +255,9 @@ class TocEntry:
     level: int
     indent: int
     level_source: str = "indent"
-    printed_end: Optional[str] = None
-    x0: Optional[float] = None
-    font_size: Optional[float] = None
+    printed_end: str | None = None
+    x0: float | None = None
+    font_size: float | None = None
     global_level: bool = False
 
 
@@ -223,7 +351,7 @@ def _cache_key(input_pdf: Path) -> str:
     return hashlib.sha256(key_material.encode("utf-8")).hexdigest()
 
 
-def _cache_path(input_pdf: Path, kind: str, cache_dir: Optional[Path] = None) -> Path:
+def _cache_path(input_pdf: Path, kind: str, cache_dir: Path | None = None) -> Path:
     """Return the content-addressed cache file for one extraction artifact."""
     key = _cache_key(input_pdf)
     root = default_cache_dir() if cache_dir is None else Path(cache_dir)
@@ -241,8 +369,8 @@ def _cache_payload(input_pdf: Path, kind: str) -> dict[str, Any]:
 
 
 def _load_cache(
-    path: Path, kind: str, input_pdf: Optional[Path] = None
-) -> Optional[dict[str, Any]]:
+    path: Path, kind: str, input_pdf: Path | None = None
+) -> dict[str, Any] | None:
     """Read one cache entry, returning None when it is missing or invalid."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -307,9 +435,9 @@ def _span_from_record(record: list[Any]) -> Span:
 
 def read_page_text(
     input_pdf: Path,
-    total_pages: Optional[int] = None,
+    total_pages: int | None = None,
     use_cache: bool = False,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> list[str]:
     """Return the layout-preserving text of every page.
 
@@ -361,7 +489,7 @@ def read_span_xml(input_pdf: Path) -> str:
 def read_spans(
     input_pdf: Path,
     use_cache: bool = False,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> list[Span]:
     """Return parsed text spans, reusing the extraction cache when enabled."""
     cached_path = _cache_path(input_pdf, "spans", cache_dir) if use_cache else None
@@ -384,7 +512,7 @@ def read_bbox_spans(
     input_pdf: Path,
     window: int = 30,
     use_cache: bool = False,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> list[Span]:
     """Return word spans with coordinates for the first *window* pages.
 
@@ -488,7 +616,7 @@ def _plausible_range_title(title: str) -> bool:
 
 def _split_entry_line(
     line: str, allow_ranges: bool = True
-) -> Optional[tuple[str, str, int, str, Optional[str]]]:
+) -> tuple[str, str, int, str, str | None] | None:
     """Split a line into (title, page token, end column, separator, range end)."""
     stripped = line.rstrip()
     match = _TRAILING_PAGE.search(stripped)
@@ -511,7 +639,7 @@ def _split_entry_line(
     return title, token, match.end(), match.group("sep"), end_token
 
 
-def _standalone_number(line: str) -> Optional[str]:
+def _standalone_number(line: str) -> str | None:
     """Return the page token when *line* is only a number, dots aside."""
     text = _DOT_RUN.sub(" ", line.strip()).strip(" .-–—")
     match = re.fullmatch(r"(\d{1,4}|[ivxlcdm]{1,7})", text, re.IGNORECASE)
@@ -520,7 +648,7 @@ def _standalone_number(line: str) -> Optional[str]:
     return match.group(1)
 
 
-def _standalone_range(line: str) -> Optional[tuple[str, str]]:
+def _standalone_range(line: str) -> tuple[str, str] | None:
     """Return (start, end) when *line* is only a page range, dots aside."""
     text = _DOT_RUN.sub(" ", line.strip()).strip(" .-–—")
     match = re.fullmatch(
@@ -595,7 +723,7 @@ _NON_TOC_LIST_WORDS = (
 )
 
 
-def _non_toc_list_header(text: str) -> Optional[str]:
+def _non_toc_list_header(text: str) -> str | None:
     """Return the list keyword when *text* names a non-ToC front-matter list.
 
     Lists of illustrations, plates, figures, tables, maps, diagrams, an index
@@ -634,7 +762,7 @@ def score_toc_page(text: str, allow_ranges: bool = True) -> dict[str, Any]:
     """Score how much *text* looks like a printed table of contents."""
     lines = [line for line in text.splitlines() if line.strip()]
     page_ranges = allow_ranges and not _merged_column_page(lines)
-    hits: list[tuple[str, str, int, str, Optional[str]]] = []
+    hits: list[tuple[str, str, int, str, str | None]] = []
     for line in lines:
         split = _split_entry_line(line, page_ranges)
         if split is not None:
@@ -776,16 +904,16 @@ def _index_signature(text: str, score: dict[str, Any]) -> bool:
     return ordered / (len(initials) - 1) >= 0.8
 
 
-def _roman_token(token: Optional[str]) -> bool:
+def _roman_token(token: str | None) -> bool:
     return bool(token) and bool(_ROMAN.fullmatch(token or ""))
 
 
 def _toc_continuation(
     text: str,
     score: dict[str, Any],
-    last_value: Optional[int],
+    last_value: int | None,
     reject_lists: bool = False,
-    last_token: Optional[str] = None,
+    last_token: str | None = None,
     reset_used: bool = False,
 ) -> tuple[bool, bool]:
     """True when *text* looks like a later page of the same printed ToC.
@@ -858,8 +986,8 @@ def detect_toc_pages(
 
     best = max(runs, key=lambda run: (run_score(run), -run[0]))
     pages = list(range(best[0], best[-1] + 1))
-    last_value: Optional[int] = None
-    last_token: Optional[str] = None
+    last_value: int | None = None
+    last_token: str | None = None
     for page in best:
         score = scores[page - 1]
         if score["lastValue"] is not None and (
@@ -917,7 +1045,7 @@ class _GeometricSignal:
     span: int
     contents: bool
     ordinals: int
-    list_header: Optional[str] = None
+    list_header: str | None = None
     coverage: float = 0.0
     lis: int = 0
 
@@ -980,7 +1108,7 @@ def _merge_geometric_lines(spans: list[Span]) -> dict[int, list[Line]]:
     return lines_by_page
 
 
-def _trailing_page_number(line: Line) -> Optional[tuple[str, int]]:
+def _trailing_page_number(line: Line) -> tuple[str, int] | None:
     """Return the trailing page token and value of *line*, if it has one."""
     parts = line.text.split()
     if not parts:
@@ -1027,7 +1155,7 @@ class _ColumnSplit:
     right: list[Span]
 
 
-def _river_x(groups: list[list[Span]], width: float) -> Optional[float]:
+def _river_x(groups: list[list[Span]], width: float) -> float | None:
     """Return the x of a vertical whitespace river crossing most lines.
 
     The river must sit in the middle band of the page, between 35% and 65% of
@@ -1038,7 +1166,7 @@ def _river_x(groups: list[list[Span]], width: float) -> Optional[float]:
         return None
     low, high = 0.35 * width, 0.65 * width
     step = max(width / 200.0, 0.5)
-    best_x: Optional[float] = None
+    best_x: float | None = None
     best_support = 0
     best_distance = math.inf
     x = low
@@ -1077,7 +1205,7 @@ def _number_column_centers(groups: list[list[Span]]) -> list[float]:
 
 def _bimodal_split_x(
     groups: list[list[Span]], centers: list[float], width: float
-) -> Optional[float]:
+) -> float | None:
     """Return a split between a left number column and the right text start."""
     if len(centers) < 2 or width <= 0:
         return None
@@ -1166,7 +1294,7 @@ def _stream_lines(spans: list[Span]) -> list[Line]:
     return lines
 
 
-def _split_two_column_page(spans: list[Span]) -> Optional[_ColumnSplit]:
+def _split_two_column_page(spans: list[Span]) -> _ColumnSplit | None:
     """Split one ToC page into two ordered column streams, or return None.
 
     A split needs a vertical whitespace river in the middle band or two
@@ -1279,7 +1407,7 @@ def _sequence_stats(
 
 
 def _lis_indices(
-    values: Sequence[int], kinds: Optional[Sequence[str]] = None
+    values: Sequence[int], kinds: Sequence[str] | None = None
 ) -> list[int]:
     """Indices of one longest weakly increasing subsequence.
 
@@ -1336,7 +1464,7 @@ def _lis_indices(
 
 
 def _lis_coverage(
-    values: Sequence[int], kinds: Optional[Sequence[str]] = None
+    values: Sequence[int], kinds: Sequence[str] | None = None
 ) -> tuple[int, float]:
     """Return the LIS length and its coverage of *values*."""
     if not values:
@@ -1362,7 +1490,7 @@ def _ordinal_run(lines: list[Line]) -> int:
             values.append(value)
     best = 0
     run = 0
-    previous: Optional[int] = None
+    previous: int | None = None
     for value in values:
         if previous is not None and value >= previous:
             run += 1
@@ -1374,8 +1502,8 @@ def _ordinal_run(lines: list[Line]) -> int:
 
 
 def _page_number_summary(
-    lines: list[Line], total_pages: Optional[int] = None
-) -> Optional[_GeometricSignal]:
+    lines: list[Line], total_pages: int | None = None
+) -> _GeometricSignal | None:
     """Summarize the strongest right-margin number sequence on one page."""
     content = [line for line in lines if line.text.strip()]
     if not content:
@@ -1396,7 +1524,7 @@ def _page_number_summary(
         numbers.append((parsed[1], line.right, kind))
     if len(numbers) < 3:
         return None
-    best: Optional[_GeometricSignal] = None
+    best: _GeometricSignal | None = None
     strong_columns: list[float] = []
     ordinals = _ordinal_run(content)
     for group in _cluster_by_right_edge(numbers):
@@ -1439,8 +1567,8 @@ def _page_number_summary(
 
 
 def _geometric_page_signal(
-    lines: list[Line], total_pages: Optional[int] = None
-) -> Optional[_GeometricSignal]:
+    lines: list[Line], total_pages: int | None = None
+) -> _GeometricSignal | None:
     """Score one page's right-margin number sequence and structural anchors."""
     best = _page_number_summary(lines, total_pages)
     if best is None:
@@ -1464,7 +1592,7 @@ def _geometric_page_signal(
 
 
 def _continues_sequence(
-    signal: Optional[_GeometricSignal], last: int, column: float
+    signal: _GeometricSignal | None, last: int, column: float
 ) -> bool:
     """True when a page's numbers continue the previous ToC page."""
     if signal is None:
@@ -1563,7 +1691,7 @@ def _detect_geometric_toc(
 
 def _split_geometric_line(
     text: str,
-) -> Optional[tuple[str, str, Optional[str]]]:
+) -> tuple[str, str, str | None] | None:
     """Split a line into title, page token and optional range end."""
     split = _split_entry_line(text, allow_ranges=True)
     if split is not None:
@@ -1600,7 +1728,7 @@ def _toc_column_header(text: str) -> bool:
     return bool(tokens) and all(token in _TOC_COLUMN_WORDS for token in tokens)
 
 
-def _aligned_value(text: str) -> Optional[tuple[int, str]]:
+def _aligned_value(text: str) -> tuple[int, str] | None:
     """Return the trailing page value and kind of an aligned line, if any."""
     split = _split_geometric_line(text)
     token = split[1] if split is not None else _standalone_number(text)
@@ -1644,8 +1772,8 @@ def _geometric_page_entries(lines: list[Line], column: float) -> list[TocEntry]:
     gap_limit = max(median_gap * 1.7, 8.0)
     entries: list[TocEntry] = []
     pending: list[tuple[str, float]] = []
-    previous_top: Optional[float] = None
-    closed_indent: Optional[float] = None
+    previous_top: float | None = None
+    closed_indent: float | None = None
     for index, line in enumerate(content):
         text = line.text.strip()
         if _fuzzy_contents_header(text) or _toc_column_header(text):
@@ -1740,7 +1868,7 @@ def _clean_title(text: str) -> str:
     return text.strip(" .-–—")
 
 
-def _prefixes_consistent(depths: list[Optional[int]]) -> bool:
+def _prefixes_consistent(depths: list[int | None]) -> bool:
     """True when the numbering prefixes form complete 1..n levels.
 
     A handful of unrelated numbers at line starts (years, counts) never
@@ -1753,7 +1881,7 @@ def _prefixes_consistent(depths: list[Optional[int]]) -> bool:
 
 
 def _assign_levels(
-    entries: list[TocEntry], max_depth: Optional[int] = None
+    entries: list[TocEntry], max_depth: int | None = None
 ) -> list[TocEntry]:
     """Assign nesting levels from numbering prefixes and indentation.
 
@@ -1790,7 +1918,7 @@ def _assign_levels(
     depths = [_prefix_depth(entry.title) for entry in entries]
     consistent = _prefixes_consistent(depths)
     max_prefix = max((depth for depth in depths if depth is not None), default=0)
-    seen: set[tuple[str, str, Optional[str]]] = set()
+    seen: set[tuple[str, str, str | None]] = set()
     result: list[TocEntry] = []
     for entry, depth in zip(entries, depths, strict=False):
         key = (_normalize_title(entry.title), entry.printed, entry.printed_end)
@@ -1831,10 +1959,10 @@ def _assign_levels(
 
 
 def _line_metric(
-    metrics: Optional[dict[int, list[tuple[str, float, float]]]],
+    metrics: dict[int, list[tuple[str, float, float]]] | None,
     page: int,
     text: str,
-) -> tuple[Optional[float], Optional[float]]:
+) -> tuple[float | None, float | None]:
     """Look up the span left edge and size of a pdftotext line.
 
     Exact normalized text wins. Otherwise the longest shared prefix with a
@@ -1849,7 +1977,7 @@ def _line_metric(
     wanted = _normalize_title(text)
     if not wanted:
         return None, None
-    best: Optional[tuple[int, float, float]] = None
+    best: tuple[int, float, float] | None = None
     for key, left, size in lines:
         if key == wanted:
             return left, size
@@ -1865,7 +1993,7 @@ def _line_metric(
 def _toc_line_metrics(
     spans: list[Span],
     toc_pages: Sequence[int],
-    splits: Optional[dict[int, _ColumnSplit]] = None,
+    splits: dict[int, _ColumnSplit] | None = None,
 ) -> dict[int, list[tuple[str, float, float]]]:
     """Index merged span lines on the ToC pages by normalized text.
 
@@ -1897,8 +2025,8 @@ class _PendingTitle:
 
     parts: list[str]
     indent: int = 0
-    x0: Optional[float] = None
-    size: Optional[float] = None
+    x0: float | None = None
+    size: float | None = None
 
     def clear(self) -> None:
         self.parts = []
@@ -1910,7 +2038,7 @@ def _parse_toc_stream(
     text: str,
     toc_page: int,
     allow_ranges: bool,
-    line_metrics: Optional[dict[int, list[tuple[str, float, float]]]],
+    line_metrics: dict[int, list[tuple[str, float, float]]] | None,
     pending: _PendingTitle,
 ) -> list[TocEntry]:
     """Parse one text stream of a ToC page into entries.
@@ -2012,9 +2140,9 @@ def parse_toc_entries(
     page_texts: list[str],
     toc_pages: list[int],
     allow_ranges: bool = False,
-    line_metrics: Optional[dict[int, list[tuple[str, float, float]]]] = None,
-    max_depth: Optional[int] = None,
-    page_streams: Optional[dict[int, list[str]]] = None,
+    line_metrics: dict[int, list[tuple[str, float, float]]] | None = None,
+    max_depth: int | None = None,
+    page_streams: dict[int, list[str]] | None = None,
 ) -> list[TocEntry]:
     """Parse printed ToC entries from *toc_pages* (1-based page numbers).
 
@@ -2086,7 +2214,7 @@ def _combined_level(
 
 
 def _page_candidates(
-    physical: Optional[int], total: int, headings_by_page: dict[int, list[int]]
+    physical: int | None, total: int, headings_by_page: dict[int, list[int]]
 ) -> Iterable[int]:
     """Return heading indices that can pass the page-distance filter."""
     if physical is None:
@@ -2272,7 +2400,7 @@ def reconcile_entries(
     segments: list[PageSegment],
     total_pages: int,
     max_depth: int,
-    pre_drops: Optional[Counter[str]] = None,
+    pre_drops: Counter[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Match parsed ToC entries against heading candidates.
 
@@ -2298,10 +2426,10 @@ def reconcile_entries(
         if physical is not None and not 1 <= physical <= total_pages:
             physical, mapping = None, "none"
         candidates = _page_candidates(physical, len(headings), headings_by_page)
-        best: Optional[Heading] = None
+        best: Heading | None = None
         best_confidence = 0.0
         best_similarity = 0.0
-        best_distance: Optional[int] = None
+        best_distance: int | None = None
         for index in candidates:
             heading = headings[index]
             similarity = _feature_similarity(entry_feature, heading_features[index])
@@ -2473,7 +2601,7 @@ def _recovery_anchor(
     return _verbatim_confirmed(record["title"], page_texts[page - 1], repeated_margins)
 
 
-def _printed_value(record: dict[str, Any]) -> Optional[int]:
+def _printed_value(record: dict[str, Any]) -> int | None:
     """Return the printed page value of a record, or None."""
     printed = (record.get("evidence") or {}).get("printedPage")
     if printed is None:
@@ -2487,7 +2615,7 @@ def _bracket_anchors(
     records: list[dict[str, Any]],
     page_texts: list[str],
     repeated_margins: frozenset[str],
-) -> Optional[tuple[tuple[int, int, int], tuple[int, int, int]]]:
+) -> tuple[tuple[int, int, int], tuple[int, int, int]] | None:
     """Return the nearest mapped, verbatim-confirmed printed siblings.
 
     Each anchor is ``(printed value, physical page, level)``. The preceding
@@ -2498,7 +2626,7 @@ def _bracket_anchors(
     if printed is None:
         return None
     level = (record.get("evidence") or {}).get("tocLevel") or record["level"]
-    previous: Optional[tuple[int, int, int]] = None
+    previous: tuple[int, int, int] | None = None
     for other in reversed(records[:index]):
         other_level = (other.get("evidence") or {}).get("tocLevel") or other["level"]
         if other_level != level or not _recovery_anchor(
@@ -2509,7 +2637,7 @@ def _bracket_anchors(
         if value is not None and value < printed:
             previous = (value, other["pageNumber"], other["level"])
             break
-    following: Optional[tuple[int, int, int]] = None
+    following: tuple[int, int, int] | None = None
     for other in records[index + 1 :]:
         other_level = (other.get("evidence") or {}).get("tocLevel") or other["level"]
         if other_level != level or not _recovery_anchor(
@@ -2531,7 +2659,7 @@ def _recovery_target(
     records: list[dict[str, Any]],
     page_texts: list[str],
     repeated_margins: frozenset[str],
-) -> Optional[tuple[int, str]]:
+) -> tuple[int, str] | None:
     """Return (target page, reason) when a record's target page is corroborated.
 
     A mapped printed page is used directly. An unmapped one is interpolated
@@ -2675,7 +2803,7 @@ def _nest_recovered_containers(
     existing flat structure.
     """
     result: list[dict[str, Any]] = []
-    current: Optional[dict[str, Any]] = None
+    current: dict[str, Any] | None = None
     for entry in entries:
         node = {
             **entry,
@@ -2719,7 +2847,7 @@ _ARABIC_HEADING = re.compile(r"^(\d+(?:\.\d+)*)[.)]?(?:\s+|$)")
 _ROMAN_HEADING_PREFIX = re.compile(r"^([IVXLC]+)[.)]\s+")
 
 
-def _heading_number(title: str) -> Optional[tuple[str, tuple[int, ...]]]:
+def _heading_number(title: str) -> tuple[str, tuple[int, ...]] | None:
     """Return the structural numbering schema and value of a heading title."""
     text = title.strip()
     label = _HEADING_LABEL.match(text)
@@ -2813,7 +2941,7 @@ def _apply_record_provenance(
             if printed is not None and isinstance(page, int):
                 offsets.append(page - printed)
         median = confidence.median_offset(offsets)
-        residuals: list[Optional[int]] = []
+        residuals: list[int | None] = []
         for record in records:
             printed = _printed_value(record)
             page = record.get("pageNumber")
@@ -2878,9 +3006,9 @@ def _heading_records(
     page_texts: list[str],
     max_depth: int,
     first_body_page: int = 1,
-    skipped: Optional[Counter[str]] = None,
+    skipped: Counter[str] | None = None,
     digital: bool = True,
-    total_pages: Optional[int] = None,
+    total_pages: int | None = None,
 ) -> list[dict[str, Any]]:
     """Turn validated heading candidates into ToC records.
 
@@ -2990,7 +3118,7 @@ def build_entry_tree(
 def prune_entries(
     entries: list[dict[str, Any]],
     min_confidence: float,
-    dropped: Optional[list[dict[str, Any]]] = None,
+    dropped: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Drop low-confidence entries and reattach their kept children upwards.
 
@@ -3154,7 +3282,7 @@ def _subtree_title_quality(text: str, number_end: int) -> bool:
     return not any(symbol in rest for symbol in _SUBTREE_MATH)
 
 
-def _exercise_marker(text: str) -> Optional[tuple[int, ...]]:
+def _exercise_marker(text: str) -> tuple[int, ...] | None:
     """Return the numbering a marker blocks, or None when not a marker.
 
     A short standalone ``Exercises`` or ``Problems`` heading marks an
@@ -3175,7 +3303,7 @@ def _exercise_marker(text: str) -> Optional[tuple[int, ...]]:
     return ()
 
 
-def _parent_number(title: str) -> Optional[int]:
+def _parent_number(title: str) -> int | None:
     """Return the arabic chapter number of a parent title, or None."""
     stripped = _SUBTREE_LABEL.sub("", title.strip())
     match = re.match(r"(\d+)\b", stripped)
@@ -3184,7 +3312,7 @@ def _parent_number(title: str) -> Optional[int]:
 
 def _parent_font_tier(
     entry: dict[str, Any], headings: list[Heading]
-) -> Optional[tuple[float, bool]]:
+) -> tuple[float, bool] | None:
     """Return the font tier of the heading a parent entry matched.
 
     The heading page and level recorded during reconciliation narrow the
@@ -3194,7 +3322,7 @@ def _parent_font_tier(
     evidence = entry.get("evidence") or {}
     page = evidence.get("headingPage")
     level = evidence.get("headingLevel")
-    best: Optional[Heading] = None
+    best: Heading | None = None
     best_similarity = 0.0
     for heading in headings:
         if isinstance(page, int) and heading.page != page:
@@ -3366,7 +3494,7 @@ def _in_environment(
 ) -> bool:
     """True when the candidate sits inside a blocking exercise environment."""
     rank = _tier_rank(candidate.tier)
-    blocked: Optional[tuple[int, ...]] = None
+    blocked: tuple[int, ...] | None = None
     for page, top, prefix, marker_rank in markers:
         if (page, top) > (candidate.page, candidate.top):
             break
@@ -3435,7 +3563,7 @@ def _choose_subtree_tier(
     max_depth: int,
     min_confidence: float,
 ) -> tuple[
-    Optional[tuple[float, bool]],
+    tuple[float, bool] | None,
     list[tuple[dict[str, Any], _SubtreeCandidate, int]],
 ]:
     """Pick the one document-wide sub-heading tier and its planned entries.
@@ -3445,7 +3573,7 @@ def _choose_subtree_tier(
     and then the higher rank, so the choice is deterministic. A winner with
     fewer than ``_SUBTREE_MIN_ENTRIES`` entries is not worth attaching.
     """
-    best_tier: Optional[tuple[float, bool]] = None
+    best_tier: tuple[float, bool] | None = None
     best_plan: list[tuple[dict[str, Any], _SubtreeCandidate, int]] = []
     best_score: tuple[int, int, tuple[float, int]] = (-1, -1, (0.0, 0))
     for tier, chapters in tier_intervals.items():
@@ -3485,7 +3613,7 @@ def _monotonic_candidates(
     )
     accepted: list[_SubtreeCandidate] = []
     seen: set[tuple[int, ...]] = set()
-    last: Optional[tuple[int, ...]] = None
+    last: tuple[int, ...] | None = None
     for candidate in ordered:
         if candidate.key in seen:
             continue
@@ -3547,7 +3675,7 @@ def _insert_child(parent: dict[str, Any], node: dict[str, Any]) -> None:
 
 def _subtree_anchor(
     parent: dict[str, Any], prefix: tuple[int, ...], min_confidence: float
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Return the kept direct child numbered *prefix*, if any."""
     for child in parent.get("children") or []:
         match = _SUBTREE_NUMBER.match(child["title"].strip())
@@ -3685,7 +3813,7 @@ def collect_enrich(
     merge_tolerance: int = 2,
     headings_only: bool = False,
     use_cache: bool = True,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Collect a proposed ToC for *input_pdf* from its own content.
 
@@ -3723,7 +3851,7 @@ def collect_enrich(
     toc_pages = detect_toc_pages(
         page_texts, pages, allow_ranges=degenerate, reject_lists=degenerate
     )
-    geometric_entries: Optional[list[TocEntry]] = None
+    geometric_entries: list[TocEntry] | None = None
     geometric_spans: list[Span] = []
     if degenerate and not toc_pages:
         geometric_spans = spans
@@ -3875,7 +4003,7 @@ def collect_enrich(
         )
 
     tree = _nest_recovered_containers(build_entry_tree(records, max_depth))
-    subtree_info: Optional[dict[str, Any]] = None
+    subtree_info: dict[str, Any] | None = None
     if not degenerate and parsed and not headings_only:
         _, subtree_info = induce_subtree(
             tree,
@@ -4106,14 +4234,14 @@ def render_enrich_text(result: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-class EnrichFormat(str, Enum):
+class EnrichFormat(StrEnum):
     json = "json"
     text = "text"
 
 
 def enrich_toc(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None, "--output", "-o", help="Output file (default: stdout)"
     ),
     fmt: EnrichFormat = typer.Option(
@@ -4153,7 +4281,7 @@ def enrich_toc(
         "--no-cache",
         help="Disable the extraction cache for page text and spans.",
     ),
-    cache_dir: Optional[Path] = typer.Option(
+    cache_dir: Path | None = typer.Option(
         None,
         "--cache-dir",
         help="Directory for cached extraction results (default: user cache dir).",

@@ -1,17 +1,16 @@
 import re
 from pathlib import Path
-from typing import Optional
 
 import requests
 import typer
 
+from calpdf import errors, output
 from calpdf.common import (
     AppError,
     locked_paths,
     require_absent_output,
     validate_output_dir,
 )
-from calpdf import errors, output
 
 URL_CHAIN: list[tuple[str, str]] = [
     ("Amazon SCRM", "https://m.media-amazon.com/images/P/{id}.01.MAIN._SCRM_.jpg"),
@@ -46,7 +45,7 @@ def _looks_like_image(data: bytes) -> bool:
     return any(data.startswith(sig) for _, sig in _IMAGE_SIGNATURES)
 
 
-def _detected_format(data: bytes) -> Optional[str]:
+def _detected_format(data: bytes) -> str | None:
     """Return the format name if *data* starts with a known signature."""
     for name, sig in _IMAGE_SIGNATURES:
         if data.startswith(sig):
@@ -119,7 +118,7 @@ def main(
         ...,
         help="Amazon ASIN, ISBN, or OLID (e.g. B08X92NRKV, 9780387967875, OL123W)",
     ),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",

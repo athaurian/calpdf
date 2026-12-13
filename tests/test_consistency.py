@@ -3,15 +3,14 @@
 import json
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import subprocess
-import sys
 from typer.testing import CliRunner
 
 from calpdf.cli import app
-
 
 runner = CliRunner()
 

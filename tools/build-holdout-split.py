@@ -21,7 +21,6 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Optional
 
 DEFAULT_OUTPUT = Path("/data/media/datasets/icdar-book-structure/holdout-split.json")
 
@@ -30,7 +29,7 @@ _BLOCK_PROGRESS = re.compile(r"^\s+proposed (\d+)\s+reference (\d+)\s+matched")
 _BLOCK_TITLE = re.compile(r"^\s+title\s+P ([\d.]+)\s+R ([\d.]+)\s+F1 ([\d.]+)")
 
 
-def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--icdar-results",
@@ -99,8 +98,8 @@ def parse_harness_output(path: Path) -> dict[str, dict[str, object]]:
     line. Blocks without a title line (errors) are skipped.
     """
     books: dict[str, dict[str, object]] = {}
-    current: Optional[str] = None
-    toc_seen: Optional[bool] = None
+    current: str | None = None
+    toc_seen: bool | None = None
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         name = _BLOCK_NAME.match(line.strip())
         if name and not line.startswith(" "):
@@ -209,7 +208,7 @@ def arxiv_split(
     return sorted(dev), sorted(held)
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     icdar_signals = parse_harness_output(args.icdar_results)
     calibre_names = parse_harness_output(args.calibre_results)

@@ -1,8 +1,9 @@
 import json
 import tempfile
+from pathlib import Path
+
 import pikepdf
 import pytest
-from pathlib import Path
 from typer.testing import CliRunner
 
 from calpdf.cli import app

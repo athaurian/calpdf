@@ -13,9 +13,9 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, NoReturn, Optional
+from typing import Any, NoReturn
 
 import pikepdf
 import typer
@@ -51,7 +51,7 @@ _FF_MULTISELECT = 1 << 21
 _ANNOT_READ_ONLY = 1 << 6
 
 
-class OutputFormat(str, Enum):
+class OutputFormat(StrEnum):
     json = "json"
     text = "text"
 
@@ -169,7 +169,7 @@ def _page_context(pdf: pikepdf.Pdf) -> _PageContext:
     return _PageContext(by_annotation=by_annotation, by_page=by_page)
 
 
-def _widget_page(widget: Any, context: _PageContext) -> Optional[int]:
+def _widget_page(widget: Any, context: _PageContext) -> int | None:
     page = context.by_annotation.get(_object_key(widget))
     if page is not None:
         return page
@@ -392,7 +392,7 @@ def _has_xfa(pdf: pikepdf.Pdf) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _open_pdf(path: Path, password: Optional[str] = None) -> pikepdf.Pdf:
+def _open_pdf(path: Path, password: str | None = None) -> pikepdf.Pdf:
     try:
         pdf = pikepdf.open(path, password=password or "")
     except pikepdf.PasswordError as exc:
@@ -411,7 +411,7 @@ def _open_pdf(path: Path, password: Optional[str] = None) -> pikepdf.Pdf:
     return pdf
 
 
-def _read_password(password_file: Optional[Path]) -> Optional[str]:
+def _read_password(password_file: Path | None) -> str | None:
     """Read a password from a file. Passwords never appear on argv."""
     if password_file is None:
         return None
@@ -429,7 +429,7 @@ def _read_password(password_file: Optional[Path]) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
-def read_form_fields(input_pdf: Path, password: Optional[str] = None) -> dict[str, Any]:
+def read_form_fields(input_pdf: Path, password: str | None = None) -> dict[str, Any]:
     """Return the AcroForm inventory of *input_pdf* as a JSON-ready object."""
     validate_input_file(input_pdf, label="Input PDF")
     with _open_pdf(input_pdf, password) as pdf:
@@ -470,7 +470,7 @@ def _group_by_name(
     return grouped
 
 
-def _validation(message_text: str, detail: Optional[dict[str, Any]] = None) -> NoReturn:
+def _validation(message_text: str, detail: dict[str, Any] | None = None) -> NoReturn:
     raise CalpdfError(message_text, code=ErrorCode.VALIDATION, detail=detail or {})
 
 
@@ -729,7 +729,7 @@ def _flatten_pdf(pdf: pikepdf.Pdf) -> None:
 
 
 def _atomic_write(
-    target: Path, data: bytes, *, expected: Optional[os.stat_result] = None
+    target: Path, data: bytes, *, expected: os.stat_result | None = None
 ) -> None:
     atomic_write(
         target,
@@ -743,9 +743,9 @@ def _write_output(
     data: bytes,
     in_place: bool,
     *,
-    expected: Optional[os.stat_result] = None,
-) -> Optional[Path]:
-    backup: Optional[Path] = None
+    expected: os.stat_result | None = None,
+) -> Path | None:
+    backup: Path | None = None
     if in_place:
         backup = target.with_name(target.name + ".bak")
         create_backup(target, backup)
@@ -763,10 +763,10 @@ def _write_output(
 def fill_form_data(
     input_pdf: Path,
     data: Any,
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     in_place: bool = False,
     flatten: bool = False,
-    password: Optional[str] = None,
+    password: str | None = None,
     overwrite: bool = False,
     decrypt_in_place: bool = False,
     invalidate_signatures: bool = False,
@@ -997,7 +997,7 @@ def form_fields(
         "-f",
         help="Output format: 'json' (default) or 'text'.",
     ),
-    password_file: Optional[Path] = typer.Option(
+    password_file: Path | None = typer.Option(
         None,
         "--password-file",
         help="File containing the password for an encrypted PDF.",
@@ -1022,7 +1022,7 @@ def fill_form(
         "--data",
         help="JSON object mapping field names to values.",
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -1038,7 +1038,7 @@ def fill_form(
         "--flatten",
         help="Stamp appearances and remove the form after filling.",
     ),
-    password_file: Optional[Path] = typer.Option(
+    password_file: Path | None = typer.Option(
         None,
         "--password-file",
         help="File containing the password for an encrypted PDF.",

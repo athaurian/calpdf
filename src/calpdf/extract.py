@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
-from PIL import Image
 from pikepdf import PdfImage
+from PIL import Image
 
 from calpdf import errors, output
 from calpdf.common import (
@@ -30,7 +30,7 @@ def _select_largest_image(page: Any) -> tuple[str, Any]:
     if not images:
         raise AppError("No images found on the selected page.")
 
-    best_name: Optional[str] = None
+    best_name: str | None = None
     best_obj: Any = None
     best_area = -1
 
@@ -53,7 +53,7 @@ def _select_largest_image(page: Any) -> tuple[str, Any]:
 
 def extract_cover(
     input_pdf: Path,
-    output_file: Optional[Path],
+    output_file: Path | None,
     page_number: int,
     use_raw: bool,
     overwrite: bool = False,
@@ -120,7 +120,7 @@ def extract_cover(
 
 def main(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",

@@ -12,8 +12,6 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Optional
-
 
 _PAGE_TOKEN = r"[A-Za-z]-\d{1,4}|\d{1,4}|[ivxlcdm]{1,7}"
 
@@ -57,7 +55,7 @@ _ARCHAIC_ROMAN = re.compile(
 _MAX_ROMAN_PAGE = 150
 
 
-def _roman_to_int(text: str) -> Optional[int]:
+def _roman_to_int(text: str) -> int | None:
     """Convert a roman numeral to an integer, or return None.
 
     Only canonical numerals are accepted, so English words spelled with roman
@@ -91,7 +89,7 @@ def _roman_to_int(text: str) -> Optional[int]:
     return total if total > 0 else None
 
 
-def _page_value(token: str, max_roman: Optional[int] = None) -> Optional[int]:
+def _page_value(token: str, max_roman: int | None = None) -> int | None:
     """Turn a printed page token into an integer.
 
     Roman values are capped at ``min(max_roman, 150)`` so dates such as
@@ -424,14 +422,14 @@ def _significant_tokens(title: str) -> frozenset[str]:
     return frozenset(token for token in tokens if token not in _STOPWORDS)
 
 
-def _numeric_prefix_depth(title: str) -> Optional[int]:
+def _numeric_prefix_depth(title: str) -> int | None:
     match = _SECTION_PREFIX.match(title)
     if match is None:
         return None
     return match.group(1).count(".") + 1
 
 
-def _label_level(title: str) -> Optional[int]:
+def _label_level(title: str) -> int | None:
     if _CHAPTER_PREFIX.match(title) or _ROMAN_PREFIX.match(title):
         return 1
     compact = _compact(_normalize_title(title))
@@ -440,7 +438,7 @@ def _label_level(title: str) -> Optional[int]:
     return None
 
 
-def _prefix_depth(title: str) -> Optional[int]:
+def _prefix_depth(title: str) -> int | None:
     numeric = _numeric_prefix_depth(title)
     if numeric is not None:
         return numeric
@@ -464,7 +462,7 @@ def _is_roman(token: str) -> bool:
     return _roman_to_int(token) is not None
 
 
-def _number_key(number: str) -> Optional[tuple[int, ...]]:
+def _number_key(number: str) -> tuple[int, ...] | None:
     """Turn ``2.1``, ``3`` or a roman numeral into a comparable tuple.
 
     A letter-labelled child number such as ``C.3`` keeps its full key
@@ -484,7 +482,7 @@ def _number_key(number: str) -> Optional[tuple[int, ...]]:
     return None
 
 
-def _title_key(title: str) -> Optional[tuple[int, ...]]:
+def _title_key(title: str) -> tuple[int, ...] | None:
     stripped = title.strip()
     label = re.match(
         r"^(chapter|part|section|appendix|unit|book)\s+", stripped, re.IGNORECASE

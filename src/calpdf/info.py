@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
 
+from calpdf import errors, output
 from calpdf.common import (
     AppError,
     guarded_output,
@@ -17,10 +18,9 @@ from calpdf.common import (
     validate_output_dir,
     warn_about_recovery,
 )
-from calpdf import errors, output
 
 
-class InfoFormat(str, Enum):
+class InfoFormat(StrEnum):
     text = "text"
     json = "json"
 
@@ -120,7 +120,7 @@ def main(
         "-f",
         help="Output format: 'text' (human-readable) or 'json' (machine-readable)",
     ),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",

@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 
@@ -179,10 +179,10 @@ class _SpanXmlParser(HTMLParser):
         self._fonts: dict[str, tuple[float, str]] = {}
         self._page = 0
         self._page_height = 0.0
-        self._attrs: Optional[dict[str, str]] = None
+        self._attrs: dict[str, str] | None = None
         self._buffer: list[str] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
         if tag == "page":
             self._page = int(values.get("number", "0") or 0)
@@ -197,9 +197,7 @@ class _SpanXmlParser(HTMLParser):
             self._attrs = values
             self._buffer = []
 
-    def handle_startendtag(
-        self, tag: str, attrs: list[tuple[str, Optional[str]]]
-    ) -> None:
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
         if tag == "text":
             self._flush()
@@ -249,7 +247,7 @@ def parse_span_xml(xml_text: str) -> list[Span]:
 
 def _bbox_span(
     attrs: dict[str, str], text: str, page: int, page_height: float
-) -> Optional[Span]:
+) -> Span | None:
     try:
         left = float(attrs.get("xMin", "0") or 0)
         top = float(attrs.get("yMin", "0") or 0)
@@ -300,10 +298,10 @@ class _BboxXmlParser(HTMLParser):
         self.spans: list[Span] = []
         self._page = 0
         self._page_height = 0.0
-        self._attrs: Optional[dict[str, str]] = None
+        self._attrs: dict[str, str] | None = None
         self._buffer: list[str] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
         if tag == "page":
             self._page += 1
@@ -313,9 +311,7 @@ class _BboxXmlParser(HTMLParser):
             self._attrs = values
             self._buffer = []
 
-    def handle_startendtag(
-        self, tag: str, attrs: list[tuple[str, Optional[str]]]
-    ) -> None:
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
         if tag == "word":
             self._flush()
@@ -441,7 +437,7 @@ class _PageGeometry:
     bottom: float
     right: float
     top: float
-    rotate: Optional[int]
+    rotate: int | None
 
     @property
     def width(self) -> float:
@@ -458,7 +454,7 @@ class _PageGeometry:
         return self.width, self.height
 
 
-def _as_float(value: Any) -> Optional[float]:
+def _as_float(value: Any) -> float | None:
     """Coerce a PDF numeric object (including numeric strings) to float."""
     try:
         return float(value)
@@ -488,7 +484,7 @@ def _inherited_value(page_obj: Any, key: str) -> Any:
     return None
 
 
-def _page_box(page_obj: Any, key: str) -> Optional[tuple[float, float, float, float]]:
+def _page_box(page_obj: Any, key: str) -> tuple[float, float, float, float] | None:
     """Return one normalized page box, inherited and with a MediaBox fallback."""
     value = _inherited_value(page_obj, key)
     if value is None and key == "/CropBox":
@@ -515,7 +511,7 @@ def _page_geometry(page_obj: Any, box_key: str = "/MediaBox") -> _PageGeometry:
         792.0,
     )
     raw = _inherited_value(page_obj, "/Rotate")
-    rotate: Optional[int] = 0
+    rotate: int | None = 0
     if raw is not None:
         value = _as_float(raw)
         rotate = None if value is None or value % 90 != 0 else int(value) % 360

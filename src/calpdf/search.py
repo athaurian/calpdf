@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import regex  # type: ignore[import-untyped]
@@ -28,7 +28,7 @@ from calpdf.textnorm import _normalize_space
 MATCH_TIMEOUT_SECONDS = 2.0
 
 
-class SearchFormat(str, Enum):
+class SearchFormat(StrEnum):
     json = "json"
     text = "text"
 
@@ -68,7 +68,7 @@ def read_page_text(input_pdf: Path, page_count: int) -> list[str]:
     return pages
 
 
-def parse_page_selection(spec: Optional[str], total_pages: int) -> Optional[set[int]]:
+def parse_page_selection(spec: str | None, total_pages: int) -> set[int] | None:
     """Parse a page selection such as ``1,4-6,9-`` into page numbers.
 
     Returns ``None`` when *spec* is empty. Ranges are inclusive and 1-based,
@@ -105,7 +105,7 @@ def collect_search(
     *,
     use_regex: bool = False,
     case_sensitive: bool = False,
-    pages: Optional[str] = None,
+    pages: str | None = None,
     context: int = 80,
     max_results: int = 200,
 ) -> dict[str, Any]:
@@ -227,7 +227,7 @@ def main(
     case_sensitive: bool = typer.Option(
         False, "--case-sensitive", help="Match letter case exactly"
     ),
-    pages: Optional[str] = typer.Option(
+    pages: str | None = typer.Option(
         None, "--pages", help="Pages to search, for example '1,4-6'"
     ),
     context: int = typer.Option(

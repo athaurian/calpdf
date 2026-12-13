@@ -1,10 +1,10 @@
-from pathlib import Path
-
 import json
+from pathlib import Path
+from unittest.mock import patch
+
 import pikepdf
 import pytest
 from typer.testing import CliRunner
-from unittest.mock import patch
 
 from calpdf.cli import app
 from calpdf.replace import (
@@ -13,11 +13,11 @@ from calpdf.replace import (
     Job,
     Mode,
     PageGeometry,
+    _cover_page_size,
     build_cover_pdf,
     load_image_rgb,
     target_page_geometry,
     validate,
-    _cover_page_size,
 )
 
 runner = CliRunner()

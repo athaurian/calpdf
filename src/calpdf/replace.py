@@ -2,38 +2,37 @@ import io
 import os
 import tempfile
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Optional
 
 import pikepdf
 import typer
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from calpdf import document, errors, output
 from calpdf.common import (
-    atomic_replace,
-    locked_paths,
-    require_absent_output,
     AppError,
     ErrorCode,
+    atomic_replace,
     detect_swap,
     ensure_backup,
+    locked_paths,
     normalize_paths,
+    require_absent_output,
     same_path,
     validate_input_file,
     validate_output_dir,
     warn_about_stale_backup,
 )
 from calpdf.prune import remove_targets_that_would_dangle
-from calpdf import document, errors, output
 
 
-class Mode(str, Enum):
+class Mode(StrEnum):
     replace = "replace"  # type: ignore[assignment]  # shadows str.replace
     insert = "insert"
 
 
-class FitMode(str, Enum):
+class FitMode(StrEnum):
     match_width = "match-width"
     fill = "fill"
     fit = "fit"
@@ -43,7 +42,7 @@ class FitMode(str, Enum):
 class Job:
     input_pdf: Path
     image_path: Path
-    output_pdf: Optional[Path]
+    output_pdf: Path | None
     mode: Mode
     pages: int
     dpi: int
@@ -182,9 +181,7 @@ def _jpeg_bytes(img: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
-def _try_passthrough_jpeg(
-    image_path: Path, pixel_w: int, pixel_h: int
-) -> Optional[bytes]:
+def _try_passthrough_jpeg(image_path: Path, pixel_w: int, pixel_h: int) -> bytes | None:
     """Return the original JPEG bytes when they can be embedded unchanged.
 
     Avoids a lossy decode/resize/encode round trip when the source is already
@@ -332,7 +329,7 @@ def rewrite_pdf(
     dpi: int,
     fit_mode: FitMode,
     invalidate_signatures: bool = False,
-    expected_stat: Optional[os.stat_result] = None,
+    expected_stat: os.stat_result | None = None,
 ) -> None:
     with tempfile.TemporaryDirectory(dir=str(target_pdf.parent)) as tmp:
         workdir = Path(tmp)
@@ -419,7 +416,7 @@ def rewrite_to_output(job: Job) -> None:
     )
 
 
-def success_text(job: Job, backup_file: Optional[Path] = None) -> str:
+def success_text(job: Job, backup_file: Path | None = None) -> str:
     action = (
         "inserted image as new first page"
         if job.mode == Mode.insert
@@ -452,7 +449,7 @@ def main(
     image_path: Path = typer.Argument(
         ..., help="Path to the replacement image (PNG or JPEG)"
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -534,7 +531,7 @@ def set_cover(
         ...,
         help="ASIN, ISBN, or OLID to download (e.g. B08X92NRKV, 9780387967875, OL123W)",
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",

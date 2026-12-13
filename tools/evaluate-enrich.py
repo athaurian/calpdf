@@ -30,19 +30,24 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from calpdf import enrich  # noqa: E402
+from calpdf.common import AppError  # noqa: E402
 from calpdf.textnorm import (  # noqa: E402
     _levenshtein as _levenshtein,
+)
+from calpdf.textnorm import (  # noqa: E402
     _levenshtein_similarity as _levenshtein_similarity,
+)
+from calpdf.textnorm import (  # noqa: E402
     _token_f1 as _token_f1,
 )
-from calpdf.common import AppError  # noqa: E402
 from calpdf.toc import read_toc  # noqa: E402
 
 TITLE_THRESHOLD = 0.8
@@ -52,7 +57,7 @@ ZERO_MONOTONIC_LOW = 0.5
 ZERO_OVER_PROPOSAL = 2.0
 
 
-def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Compare enrich-toc output with a PDF's existing outline. "
@@ -258,8 +263,8 @@ def parse_icdar_ground_truth(xml_path: Path) -> dict[str, list[dict[str, Any]]]:
 def flatten(
     entries: list[dict[str, Any]],
     level: int = 1,
-    parent: Optional[int] = None,
-    flat: Optional[list[dict[str, Any]]] = None,
+    parent: int | None = None,
+    flat: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Flatten a ToC tree into records with level and parent index."""
     if flat is None:
@@ -475,7 +480,7 @@ def monotonic_ratio(entries: list[dict[str, Any]]) -> float:
     return sum(1 for left, right in pairs if right >= left) / len(pairs)
 
 
-def pages_monotonic_ratio(pages: list[Optional[int]]) -> float:
+def pages_monotonic_ratio(pages: list[int | None]) -> float:
     """Fraction of adjacent known page numbers that do not decrease.
 
     Pairs where either side is unknown (a non-numeric printed page) are
@@ -794,7 +799,7 @@ def prf(correct: int, proposed: int, reference: int) -> tuple[float, float, floa
 def evaluate_book(
     path: Path,
     args: argparse.Namespace,
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Evaluate one PDF, returning metric counts or None when skipped."""
     if args.icdar_xml is not None:
         entries = parse_icdar_ground_truth(args.icdar_xml).get(path.stem)
@@ -1534,7 +1539,7 @@ def render_aggregate(
 
 def evaluate_safe(
     item: tuple[Path, argparse.Namespace],
-) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+) -> tuple[dict[str, Any] | None, str | None]:
     """Evaluate one book, returning (record, error message) instead of raising."""
     path, args = item
     try:
@@ -1543,7 +1548,7 @@ def evaluate_safe(
         return None, f"{path.name}: {exc}"
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         pdfs = collect_pdfs(args.paths)

@@ -17,9 +17,9 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
@@ -50,12 +50,12 @@ _SOURCE_OCR_EMPTY = "ocr-empty"
 _OCR_SOURCES = (_SOURCE_OCR, _SOURCE_OCR_EMPTY)
 
 
-class OcrFormat(str, Enum):
+class OcrFormat(StrEnum):
     json = "json"
     text = "text"
 
 
-class OcrMode(str, Enum):
+class OcrMode(StrEnum):
     skip = "skip"
     redo = "redo"
     force = "force"
@@ -231,7 +231,7 @@ def _kill_process_group(proc: subprocess.Popen[str]) -> None:
 
 
 def _run_command(
-    cmd: list[str], timeout: Optional[int] = None
+    cmd: list[str], timeout: int | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Run *cmd* and capture its output, killing the group on timeout.
 
@@ -424,7 +424,7 @@ def _ocrmypdf_command(
     mode: str,
     dpi: int,
     jobs: int,
-    pages: Optional[list[int]],
+    pages: list[int] | None,
     deskew: bool,
     rotate_pages: bool,
     clean: bool,
@@ -504,13 +504,13 @@ def collect_ocr(
     jobs: int = 2,
     *,
     mode: str = OcrMode.skip.value,
-    pages: Optional[str] = None,
+    pages: str | None = None,
     deskew: bool = False,
     rotate_pages: bool = False,
     clean: bool = False,
     remove_background: bool = False,
     invalidate_signatures: bool = False,
-    pdf_output: Optional[Path] = None,
+    pdf_output: Path | None = None,
     in_place: bool = False,
     overwrite: bool = False,
     timeout: int = 0,
@@ -566,7 +566,7 @@ def collect_ocr(
             "Use either '--pdf-output' or '--in-place', not both.",
             ErrorCode.ARGUMENT,
         )
-    target: Optional[Path] = None
+    target: Path | None = None
     if in_place:
         # Follow a symlink: the write must replace the real file, not the link.
         target = input_pdf.resolve()
@@ -669,8 +669,8 @@ def collect_ocr(
                 "quality and the language."
             )
 
-        output_path: Optional[Path] = None
-        backup: Optional[Path] = None
+        output_path: Path | None = None
+        backup: Path | None = None
         if target is not None:
             with locked_paths(target):
                 if in_place:
@@ -761,7 +761,7 @@ def _atomic_write_text(path: Path, data: str) -> None:
 
 def ocr(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -797,7 +797,7 @@ def ocr(
         "--mode",
         help="How to treat pages that already have text: skip, redo or force.",
     ),
-    pages: Optional[str] = typer.Option(
+    pages: str | None = typer.Option(
         None,
         "--pages",
         help="Page range to OCR, for example '1-3,7' or '4-'. Default: all.",
@@ -819,7 +819,7 @@ def ocr(
         "--invalidate-signatures",
         help="Allow OCR of a signed PDF, invalidating the signature.",
     ),
-    pdf_output: Optional[Path] = typer.Option(
+    pdf_output: Path | None = typer.Option(
         None, "--pdf-output", help="Write the OCRed PDF with its text layer here."
     ),
     in_place: bool = typer.Option(

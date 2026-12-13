@@ -4,11 +4,12 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Optional, overload
+from typing import Literal, overload
 
 import pikepdf
 import typer
 
+from calpdf import document, errors, output
 from calpdf.common import (
     AppError,
     ErrorCode,
@@ -22,14 +23,13 @@ from calpdf.common import (
     validate_output_dir,
     warn_about_stale_backup,
 )
-from calpdf import document, errors, output
 
 
 @overload
 def find_binary(name: str, required: Literal[True]) -> str: ...
 @overload
-def find_binary(name: str, required: Literal[False]) -> Optional[str]: ...
-def find_binary(name: str, required: bool = True) -> Optional[str]:
+def find_binary(name: str, required: Literal[False]) -> str | None: ...
+def find_binary(name: str, required: bool = True) -> str | None:
     path = shutil.which(name)
     if path is None and required:
         raise AppError(f"'{name}' is required but not found on PATH.")
@@ -157,7 +157,7 @@ class OptimizePreview:
 
     input_pdf: Path
     output_file: Path
-    backup_file: Optional[Path]
+    backup_file: Path | None
     in_place: bool
     input_size: int
     signed: bool
@@ -191,7 +191,7 @@ class OptimizePreview:
 
 def preview_optimize(
     input_pdf: Path,
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     *,
     keep_metadata: bool = False,
     strip_color: bool = False,
@@ -260,7 +260,7 @@ def preview_optimize(
 @dataclass(frozen=True)
 class OptimizeResult:
     output_file: Path
-    backup_file: Optional[Path]
+    backup_file: Path | None
     before: int
     after: int
     returncode: int
@@ -270,7 +270,7 @@ class OptimizeResult:
 
 def optimize(
     input_pdf: Path,
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     *,
     force: bool = False,
     strip_color: bool = False,
@@ -278,7 +278,7 @@ def optimize(
     invalidate_signatures: bool = False,
     overwrite: bool = False,
     from_backup: bool = False,
-    progress: Optional[Callable[[str], None]] = None,
+    progress: Callable[[str], None] | None = None,
 ) -> OptimizeResult:
     """Optimize *input_pdf* with qpdf.
 
@@ -383,7 +383,7 @@ def main(
         "--keep-metadata",
         help="Preserve PDF metadata (title, author, etc.) instead of stripping it.",
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",

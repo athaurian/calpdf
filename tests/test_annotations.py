@@ -6,7 +6,8 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from calpdf.annotations import collect_annotations, main as annotations_command
+from calpdf.annotations import collect_annotations
+from calpdf.annotations import main as annotations_command
 from calpdf.common import AppError
 
 app = typer.Typer()

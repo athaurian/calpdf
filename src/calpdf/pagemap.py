@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 
@@ -82,7 +82,7 @@ def _to_letters(value: int) -> str:
     return "".join(reversed(parts))
 
 
-def _numeric_tail(label: str) -> Optional[str]:
+def _numeric_tail(label: str) -> str | None:
     match = re.search(r"(\d+)\s*$", label)
     return match.group(1) if match else None
 
@@ -91,7 +91,7 @@ _PAGE_LABEL_SAMPLE_FRACTIONS = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 _PAGE_LABEL_MIN_DISAGREEMENTS = 3
 
 
-def _label_token(label: str) -> Optional[tuple[str, int]]:
+def _label_token(label: str) -> tuple[str, int] | None:
     """Turn a page label into the same (kind, value) pair as margin tokens."""
     text = label.strip()
     if not text:
@@ -308,7 +308,7 @@ def _monotonic_segments(segments: list[PageSegment]) -> list[PageSegment]:
         segments, key=lambda seg: (seg.physical_start, -seg.pages, seg.offset)
     )
     # dp[index][transitions] = (weight, previous index, previous state)
-    dp: list[list[tuple[int, Optional[int], int]]] = [
+    dp: list[list[tuple[int, int | None, int]]] = [
         [(0, None, 0), (0, None, 0)] for _ in ordered
     ]
     for index, segment in enumerate(ordered):
@@ -336,7 +336,7 @@ def _monotonic_segments(segments: list[PageSegment]) -> list[PageSegment]:
                 best_index = index
                 best_state = state
     chain: list[PageSegment] = []
-    cursor: Optional[int] = best_index
+    cursor: int | None = best_index
     state = best_state
     while cursor is not None:
         chain.append(ordered[cursor])
@@ -348,7 +348,7 @@ def _monotonic_segments(segments: list[PageSegment]) -> list[PageSegment]:
 def infer_segments(
     page_texts: list[str],
     total_pages: int,
-    skip_pages: Optional[set[int]] = None,
+    skip_pages: set[int] | None = None,
 ) -> list[PageSegment]:
     """Infer printed-to-physical offsets from repeating header or footer numbers.
 
@@ -428,8 +428,8 @@ def map_printed_page(
     printed: str,
     labels: dict[int, str],
     segments: list[PageSegment],
-    label_index: Optional[tuple[dict[str, int], dict[str, set[int]]]] = None,
-) -> tuple[Optional[int], str]:
+    label_index: tuple[dict[str, int], dict[str, set[int]]] | None = None,
+) -> tuple[int | None, str]:
     """Map one printed page token to a physical page number.
 
     ``/PageLabels`` are preferred because they are authoritative. Otherwise

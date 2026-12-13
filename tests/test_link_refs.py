@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import pytest
@@ -47,10 +47,10 @@ def _span(
 
 def _context(
     page_texts: list[str],
-    labels: Optional[dict[int, str]] = None,
-    segments: Optional[list[enrich.PageSegment]] = None,
-    headings: Optional[list[linkrefs.HeadingRef]] = None,
-    candidates: Optional[list[linkrefs.HeadingRef]] = None,
+    labels: dict[int, str] | None = None,
+    segments: list[enrich.PageSegment] | None = None,
+    headings: list[linkrefs.HeadingRef] | None = None,
+    candidates: list[linkrefs.HeadingRef] | None = None,
 ) -> linkrefs.ResolveContext:
     return linkrefs.ResolveContext(
         total_pages=len(page_texts),
@@ -82,7 +82,7 @@ def _reference(
 def _make_pdf(
     path: Path,
     pages: int = 5,
-    outline: Optional[list[tuple[str, int]]] = None,
+    outline: list[tuple[str, int]] | None = None,
 ) -> Path:
     pdf = pikepdf.Pdf.new()
     for _ in range(pages):
@@ -139,9 +139,9 @@ def _make_signed_pdf(path: Path, pages: int = 5) -> Path:
 
 def _make_rotated_pdf(
     path: Path,
-    rotations: list[Optional[int]],
-    crop: Optional[list[float]] = None,
-    inherited: Optional[int] = None,
+    rotations: list[int | None],
+    crop: list[float] | None = None,
+    inherited: int | None = None,
 ) -> Path:
     pdf = pikepdf.Pdf.new()
     for _ in rotations:
@@ -396,7 +396,7 @@ class TestResolvePages:
 
 def _section_context(
     headings: list[linkrefs.HeadingRef],
-    candidates: Optional[list[linkrefs.HeadingRef]] = None,
+    candidates: list[linkrefs.HeadingRef] | None = None,
 ) -> linkrefs.ResolveContext:
     pages = [
         "Chapter 3 Sorting\n",

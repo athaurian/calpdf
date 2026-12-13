@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import Any, NoReturn, Optional
+from typing import Any, NoReturn
 
 import typer
 
@@ -44,7 +44,7 @@ class AppError(Exception):
         self,
         message_text: str,
         code: str = ErrorCode.UNKNOWN,
-        detail: Optional[dict[str, object]] = None,
+        detail: dict[str, object] | None = None,
     ):
         super().__init__(message_text)
         self.code = code
@@ -63,7 +63,7 @@ class CalpdfError(AppError):
         self,
         message_text: str,
         code: str = ErrorCode.UNKNOWN,
-        detail: Optional[dict[str, Any]] = None,
+        detail: dict[str, Any] | None = None,
     ):
         super().__init__(message_text, code, detail)
 
@@ -160,7 +160,7 @@ def guard(fn, *args, **kwargs):
 def fail_with(
     message_text: str,
     code: str = ErrorCode.UNKNOWN,
-    detail: Optional[dict[str, Any]] = None,
+    detail: dict[str, Any] | None = None,
 ) -> NoReturn:
     """Report a coded failure and exit with status 1."""
     fail(CalpdfError(message_text, code=code, detail=detail))

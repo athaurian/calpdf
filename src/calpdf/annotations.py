@@ -8,9 +8,9 @@ Malformed entries are skipped with a warning instead of failing the run.
 from __future__ import annotations
 
 import json
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
@@ -21,7 +21,7 @@ from calpdf.errors import CalpdfError, ErrorCode
 from calpdf.search import parse_page_selection
 
 
-class AnnotationFormat(str, Enum):
+class AnnotationFormat(StrEnum):
     json = "json"
     text = "text"
 
@@ -36,7 +36,7 @@ def _resolve(pdf: Any, value: Any) -> Any:
     return value
 
 
-def _name(value: Any) -> Optional[str]:
+def _name(value: Any) -> str | None:
     """Return a PDF name as plain text, without the leading slash."""
     if value is None:
         return None
@@ -44,14 +44,14 @@ def _name(value: Any) -> Optional[str]:
     return text[1:] if text.startswith("/") else text
 
 
-def _text(value: Any) -> Optional[str]:
+def _text(value: Any) -> str | None:
     """Return a PDF string as text, or None when it is missing or empty."""
     if value is None:
         return None
     return str(value) or None
 
 
-def _object_id(value: Any) -> Optional[str]:
+def _object_id(value: Any) -> str | None:
     """Return ``N G R`` for an indirect object, or None for a direct one."""
     try:
         number, generation = value.objgen
@@ -63,7 +63,7 @@ def _object_id(value: Any) -> Optional[str]:
     return f"{number} {generation} R"
 
 
-def _rect(value: Any) -> Optional[list[float]]:
+def _rect(value: Any) -> list[float] | None:
     """Return a normalized rectangle, or None when it is malformed."""
     if value is None:
         return None
@@ -83,7 +83,7 @@ def _flags(value: Any) -> int:
         return 0
 
 
-def _relation(annot: Any) -> Optional[dict[str, Any]]:
+def _relation(annot: Any) -> dict[str, Any] | None:
     """Describe the popup or in-reply-to target of *annot*."""
     for key, kind in (("/Popup", "popup"), ("/IRT", "irt")):
         target = annot.get(key)
@@ -100,7 +100,7 @@ def _relation(annot: Any) -> Optional[dict[str, Any]]:
 def collect_annotations(
     input_pdf: Path,
     *,
-    pages: Optional[str] = None,
+    pages: str | None = None,
     include_widgets: bool = False,
 ) -> dict[str, Any]:
     """Collect every annotation of *input_pdf* in page and array order."""
@@ -209,7 +209,7 @@ def _render_text(result: dict[str, Any]) -> str:
 
 def main(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    pages: Optional[str] = typer.Option(
+    pages: str | None = typer.Option(
         None, "--pages", help="Pages to inspect, for example '1,4-6'"
     ),
     include_widgets: bool = typer.Option(

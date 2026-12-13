@@ -5,9 +5,9 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import statistics
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
@@ -24,7 +24,7 @@ from calpdf.common import (
 from calpdf.toc import read_toc_from_pdf
 
 
-class AuditFormat(str, Enum):
+class AuditFormat(StrEnum):
     text = "text"
     json = "json"
 
@@ -76,7 +76,7 @@ def collect_audit(input_pdf: Path, min_coverage: float = 0.15) -> dict[str, Any]
 
 def _audit_safe(
     item: tuple[Path, float],
-) -> tuple[Path, Optional[dict[str, Any]], Optional[str]]:
+) -> tuple[Path, dict[str, Any] | None, str | None]:
     """Audit one PDF, returning (path, record, error message) instead of raising."""
     pdf_path, min_coverage = item
     try:
@@ -162,7 +162,7 @@ def main(
         "-f",
         help="Output format: 'text' (ranked summary) or 'json' (machine-readable)",
     ),
-    output_file: Optional[Path] = typer.Option(
+    output_file: Path | None = typer.Option(
         None,
         "--output",
         "-o",

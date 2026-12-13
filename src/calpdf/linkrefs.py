@@ -13,53 +13,14 @@ import re
 import shutil
 from collections import Counter
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import pikepdf
 import typer
 
 from calpdf import enrich, errors, output, toc
-from calpdf.document import (
-    Span as Span,
-    _PageGeometry as _PageGeometry,
-    _as_float as _as_float,
-    _inherited_value as _inherited_value,
-    _page_box as _page_box,
-    _page_geometry as _page_geometry,
-    _rect_to_user as _rect_to_user,
-    _spans_degenerate as _spans_degenerate,
-    _visual_to_user as _visual_to_user,
-    signature_names as signature_names,
-)
-from calpdf.headings import (
-    _heading_validated as _heading_validated,
-    _margin_key as _margin_key,
-    _repeated_text_margins as _repeated_text_margins,
-    heading_candidates as heading_candidates,
-    text_heading_candidates as text_heading_candidates,
-)
-from calpdf.pagemap import (
-    PageSegment as PageSegment,
-    _build_label_index as _build_label_index,
-    _page_number_tokens as _page_number_tokens,
-    infer_segments as infer_segments,
-    map_printed_page as map_printed_page,
-    page_label_map as page_label_map,
-    page_labels_verified as page_labels_verified,
-)
-from calpdf.textnorm import (
-    _DOT_RUN as _DOT_RUN,
-    _is_caps_line as _is_caps_line,
-    _is_roman as _is_roman,
-    _normalize_space as _normalize_space,
-    _normalize_title as _normalize_title,
-    _number_key as _number_key,
-    _page_value as _page_value,
-    _significant_tokens as _significant_tokens,
-    _title_key as _title_key,
-)
 from calpdf.common import (
     AppError,
     ErrorCode,
@@ -72,6 +33,99 @@ from calpdf.common import (
     validate_input_file,
     validate_output_dir,
     warn_about_stale_backup,
+)
+from calpdf.document import (
+    Span as Span,
+)
+from calpdf.document import (
+    _as_float as _as_float,
+)
+from calpdf.document import (
+    _inherited_value as _inherited_value,
+)
+from calpdf.document import (
+    _page_box as _page_box,
+)
+from calpdf.document import (
+    _page_geometry as _page_geometry,
+)
+from calpdf.document import (
+    _PageGeometry as _PageGeometry,
+)
+from calpdf.document import (
+    _rect_to_user as _rect_to_user,
+)
+from calpdf.document import (
+    _spans_degenerate as _spans_degenerate,
+)
+from calpdf.document import (
+    _visual_to_user as _visual_to_user,
+)
+from calpdf.document import (
+    signature_names as signature_names,
+)
+from calpdf.headings import (
+    _heading_validated as _heading_validated,
+)
+from calpdf.headings import (
+    _margin_key as _margin_key,
+)
+from calpdf.headings import (
+    _repeated_text_margins as _repeated_text_margins,
+)
+from calpdf.headings import (
+    heading_candidates as heading_candidates,
+)
+from calpdf.headings import (
+    text_heading_candidates as text_heading_candidates,
+)
+from calpdf.pagemap import (
+    PageSegment as PageSegment,
+)
+from calpdf.pagemap import (
+    _build_label_index as _build_label_index,
+)
+from calpdf.pagemap import (
+    _page_number_tokens as _page_number_tokens,
+)
+from calpdf.pagemap import (
+    infer_segments as infer_segments,
+)
+from calpdf.pagemap import (
+    map_printed_page as map_printed_page,
+)
+from calpdf.pagemap import (
+    page_label_map as page_label_map,
+)
+from calpdf.pagemap import (
+    page_labels_verified as page_labels_verified,
+)
+from calpdf.textnorm import (
+    _DOT_RUN as _DOT_RUN,
+)
+from calpdf.textnorm import (
+    _is_caps_line as _is_caps_line,
+)
+from calpdf.textnorm import (
+    _is_roman as _is_roman,
+)
+from calpdf.textnorm import (
+    _normalize_space as _normalize_space,
+)
+from calpdf.textnorm import (
+    _normalize_title as _normalize_title,
+)
+from calpdf.textnorm import (
+    _number_key as _number_key,
+)
+from calpdf.textnorm import (
+    _page_value as _page_value,
+)
+from calpdf.textnorm import (
+    _significant_tokens as _significant_tokens,
+)
+from calpdf.textnorm import (
+    _title_key as _title_key,
 )
 
 # ---------------------------------------------------------------------------
@@ -88,7 +142,7 @@ class Reference:
     label: str
     text: str
     number: str
-    number_end: Optional[str] = None
+    number_end: str | None = None
 
 
 @dataclass
@@ -110,10 +164,10 @@ class Link:
     label: str
     text: str
     number: str
-    number_end: Optional[str]
+    number_end: str | None
     resolution: str
-    rect: Optional[tuple[float, float, float, float]] = None
-    anchor: Optional[str] = None
+    rect: tuple[float, float, float, float] | None = None
+    anchor: str | None = None
 
 
 @dataclass
@@ -129,7 +183,7 @@ class ResolveContext:
     captions: dict[tuple[str, tuple[int, ...]], dict[int, str]] = field(
         default_factory=dict
     )
-    label_index: Optional[tuple[dict[str, int], dict[str, set[int]]]] = None
+    label_index: tuple[dict[str, int], dict[str, set[int]]] | None = None
     labels_verified: bool = False
     heading_index: dict[tuple[int, ...], list[HeadingRef]] = field(default_factory=dict)
     candidate_index: dict[tuple[int, ...], list[HeadingRef]] = field(
@@ -236,7 +290,7 @@ def _label_name(label: str) -> str:
     return _LABEL_NAMES.get(label.lower(), label.lower())
 
 
-def _figure_key(number: str) -> Optional[tuple[int, ...]]:
+def _figure_key(number: str) -> tuple[int, ...] | None:
     """Turn a figure, plate or table number into a comparable tuple."""
     return _number_key(number)
 
@@ -350,7 +404,7 @@ def _is_appendix_heading(line: str) -> bool:
 
 def _bibliography_start(
     lines_by_page: list[list[str]],
-) -> Optional[tuple[int, int]]:
+) -> tuple[int, int] | None:
     """Locate the last bibliography heading in the document.
 
     Only the last heading in the last three quarters counts. Per-chapter
@@ -362,7 +416,7 @@ def _bibliography_start(
     if pages == 0:
         return None
     first_page = pages // 4 + 1
-    found: Optional[tuple[int, int]] = None
+    found: tuple[int, int] | None = None
     for page, lines in enumerate(lines_by_page, start=1):
         if page < first_page:
             continue
@@ -463,7 +517,7 @@ def _add_reference(
     label: str,
     match: re.Match[str],
     number: str,
-    number_end: Optional[str] = None,
+    number_end: str | None = None,
 ) -> None:
     """Append one reference when its number is plausible."""
     if not _number_valid(kind, number):
@@ -483,7 +537,7 @@ def _add_reference(
 
 
 def detect_references(
-    page_texts: list[str], skip_pages: Optional[set[int]] = None
+    page_texts: list[str], skip_pages: set[int] | None = None
 ) -> list[Reference]:
     """Find page, section and figure references in the running text.
 
@@ -620,7 +674,7 @@ def _page_confirms(
 
 def _resolve_printed_page(
     token: str, context: ResolveContext
-) -> tuple[Optional[int], str]:
+) -> tuple[int | None, str]:
     """Map a printed page token to a verified physical page.
 
     The second value is the mapping source on success, ``unverified`` when a
@@ -683,7 +737,7 @@ def _caption_index(
     return index
 
 
-def _parse_caption(line: str) -> Optional[tuple[str, tuple[int, ...]]]:
+def _parse_caption(line: str) -> tuple[str, tuple[int, ...]] | None:
     """Return ``(label, key)`` when *line* looks like a real caption.
 
     A line that is only a label and a number, a dotted list-of-figures entry,
@@ -709,7 +763,7 @@ def _link_from(
     reference: Reference,
     target: int,
     resolution: str,
-    anchor: Optional[str] = None,
+    anchor: str | None = None,
 ) -> Link:
     return Link(
         source_page=reference.page,
@@ -726,7 +780,7 @@ def _link_from(
 
 def _resolve_page(
     reference: Reference, context: ResolveContext
-) -> tuple[Optional[Link], str]:
+) -> tuple[Link | None, str]:
     page, source = _resolve_printed_page(reference.number, context)
     if page is None:
         if source == "none":
@@ -739,7 +793,7 @@ def _resolve_page(
 
 def _resolve_section(
     reference: Reference, context: ResolveContext
-) -> tuple[Optional[Link], str]:
+) -> tuple[Link | None, str]:
     key = _number_key(reference.number)
     if key is None:
         return None, "unmapped-section"
@@ -835,7 +889,7 @@ def _chapter_starts(headings: list[HeadingRef]) -> list[int]:
 
 def _chapter_bounds(
     page: int, starts: list[int], total_pages: int
-) -> Optional[tuple[int, int]]:
+) -> tuple[int, int] | None:
     """Return the half-open chapter interval containing *page*."""
     if not starts or page < starts[0]:
         return None
@@ -848,7 +902,7 @@ def _chapter_bounds(
 
 def _resolve_figure(
     reference: Reference, context: ResolveContext
-) -> tuple[Optional[Link], str]:
+) -> tuple[Link | None, str]:
     key = _figure_key(reference.number)
     if key is None:
         return None, "unmapped-figure"
@@ -954,7 +1008,7 @@ def _occurrence_is_whole(haystack: str, position: int, length: int) -> bool:
 
 def _rect_for_text(
     lines: dict[int, list[_SpanLine]], page: int, needle_text: str
-) -> Optional[tuple[float, float, float, float]]:
+) -> tuple[float, float, float, float] | None:
     """Locate *needle_text* in one page's span lines and return its rectangle.
 
     Only whole occurrences count, so ``Section 3`` is never positioned on
@@ -1003,7 +1057,7 @@ def _rect_for_text(
 def position_links(
     links: list[Link],
     spans: list[Span],
-    page_geometry: Optional[dict[int, _PageGeometry]] = None,
+    page_geometry: dict[int, _PageGeometry] | None = None,
 ) -> tuple[list[Link], Counter[str]]:
     """Attach a rectangle to every link that can be located in the spans.
 
@@ -1052,7 +1106,7 @@ def position_links(
 
 def _destination_point(
     pdf: pikepdf.Pdf, page_number: int
-) -> Optional[tuple[float, float]]:
+) -> tuple[float, float] | None:
     """Return the visible top-left of a target page in user space."""
     geometry = _page_geometry(pdf.pages[page_number - 1].obj, "/CropBox")
     if geometry.rotate is None:
@@ -1143,13 +1197,13 @@ def add_link_annotations(pdf: pikepdf.Pdf, links: list[Link]) -> int:
 def write_links(
     input_pdf: Path,
     links: list[Link],
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     in_place: bool = False,
     *,
     invalidate_signatures: bool = False,
     overwrite: bool = False,
     from_backup: bool = False,
-) -> tuple[Path, Optional[Path], int]:
+) -> tuple[Path, Path | None, int]:
     """Write the annotated PDF and return (output, backup, annotations added).
 
     A digitally signed input is refused unless *invalidate_signatures* is
@@ -1276,7 +1330,7 @@ def plan_links(
     pages: int = 30,
     max_links: int = 500,
     use_cache: bool = True,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> tuple[dict[str, Any], list[Link]]:
     """Detect and resolve cross-references, returning the report and links."""
     validate_input_file(input_pdf, label="Input PDF")
@@ -1376,7 +1430,7 @@ def collect_links(
     pages: int = 30,
     max_links: int = 500,
     use_cache: bool = True,
-    cache_dir: Optional[Path] = None,
+    cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Detect and resolve cross-references without writing to the PDF."""
     report, _links = plan_links(
@@ -1453,14 +1507,14 @@ def render_links_text(result: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-class LinkFormat(str, Enum):
+class LinkFormat(StrEnum):
     json = "json"
     text = "text"
 
 
 def link_refs(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None,
         "--output",
         "-o",
@@ -1491,7 +1545,7 @@ def link_refs(
     no_cache: bool = typer.Option(
         False, "--no-cache", help="Disable the extraction cache for text and spans."
     ),
-    cache_dir: Optional[Path] = typer.Option(
+    cache_dir: Path | None = typer.Option(
         None,
         "--cache-dir",
         help="Directory for cached extraction results (default: user cache dir).",

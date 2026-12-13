@@ -14,16 +14,15 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 from warnings import catch_warnings, simplefilter
 
 import pikepdf
 import typer
 
-from calpdf import errors, output
-from calpdf import document
+from calpdf import document, errors, output
 from calpdf.common import (
     AppError,
     atomic_replace,
@@ -38,14 +37,18 @@ from calpdf.common import (
 from calpdf.errors import CalpdfError, ErrorCode
 from calpdf.pagespec import (
     format_page_range,
+)
+from calpdf.pagespec import (
     parse_page_spec as _parse_page_spec,
+)
+from calpdf.pagespec import (
     parse_page_spec_groups as _parse_page_spec_groups,
 )
 
 _MAX_OUTLINE_DEPTH = 10
 
 
-class PageFormat(str, Enum):
+class PageFormat(StrEnum):
     text = "text"
     json = "json"
 
@@ -146,7 +149,7 @@ def _atomic_save(
     pdf: pikepdf.Pdf,
     target: Path,
     *,
-    expected: Optional[os.stat_result] = None,
+    expected: os.stat_result | None = None,
 ) -> None:
     """Save *pdf* to *target* through the shared fsynced atomic replace.
 
@@ -169,10 +172,10 @@ def _copy_document_info(source: pikepdf.Pdf, target: pikepdf.Pdf) -> None:
 
 def _resolve_target(
     input_pdf: Path,
-    output_pdf: Optional[Path],
+    output_pdf: Path | None,
     in_place: bool,
     overwrite: bool = False,
-) -> tuple[Path, Optional[Path], Optional[os.stat_result]]:
+) -> tuple[Path, Path | None, os.stat_result | None]:
     """Resolve the write target for commands that support in-place edits.
 
     Returns ``(target, backup, expected_stat)``. The backup is kept as a
@@ -273,7 +276,7 @@ def _page_index_map(pdf: pikepdf.Pdf) -> dict[tuple[int, int], int]:
     return {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
 
 
-def _page_index(dest_page: Any, page_map: dict[tuple[int, int], int]) -> Optional[int]:
+def _page_index(dest_page: Any, page_map: dict[tuple[int, int], int]) -> int | None:
     try:
         return page_map.get(dest_page.objgen)
     except AttributeError:
@@ -315,7 +318,7 @@ def _resolve_destination(
     pdf: pikepdf.Pdf,
     page_map: dict[tuple[int, int], int],
     dest: Any,
-) -> Optional[int]:
+) -> int | None:
     if isinstance(dest, pikepdf.Array) and len(dest) > 0:
         return _page_index(dest[0], page_map)
     if isinstance(dest, pikepdf.Dictionary) and "/D" in dest:
@@ -415,7 +418,7 @@ def _rebuild_outline(
 class PageLabel:
     """One effective page label: style, prefix, and the number for the page."""
 
-    style: Optional[str]
+    style: str | None
     prefix: str
     number: int
 
@@ -480,7 +483,7 @@ def _label_continues(previous: PageLabel, label: PageLabel) -> bool:
 
 def _labels_to_nums(labels: list[PageLabel]) -> pikepdf.Array:
     nums = pikepdf.Array()
-    previous: Optional[PageLabel] = None
+    previous: PageLabel | None = None
     for index, label in enumerate(labels):
         if previous is not None and _label_continues(previous, label):
             previous = label
@@ -530,7 +533,7 @@ class PageResult:
     page_numbers: tuple[int, ...] = ()
     outputs: tuple[SplitOutput, ...] = ()
     in_place: bool = False
-    backup: Optional[Path] = None
+    backup: Path | None = None
     details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -707,8 +710,8 @@ def run_split_pages(
     input_pdf: Path,
     output_dir: Path,
     *,
-    every: Optional[int] = None,
-    ranges: Optional[str] = None,
+    every: int | None = None,
+    ranges: str | None = None,
     overwrite: bool = False,
 ) -> PageResult:
     """Split *input_pdf* into one PDF per chunk or range in *output_dir*.
@@ -771,7 +774,7 @@ def run_split_pages(
                 parts.append(SplitOutput(part, tuple(group)))
             # Keep the old output until the new one is in place. A failed
             # rename restores it instead of leaving the user with nothing.
-            aside: Optional[Path] = None
+            aside: Path | None = None
             if output_dir.exists():
                 aside = Path(
                     tempfile.mkdtemp(
@@ -822,7 +825,7 @@ def run_rotate_pages(
     spec: str,
     degrees: int,
     *,
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     in_place: bool = False,
     overwrite: bool = False,
     invalidate_signatures: bool = False,
@@ -870,7 +873,7 @@ def run_crop_pages(
     spec: str,
     box: str,
     *,
-    output_pdf: Optional[Path] = None,
+    output_pdf: Path | None = None,
     in_place: bool = False,
     overwrite: bool = False,
     invalidate_signatures: bool = False,
@@ -1039,10 +1042,10 @@ def merge_pages(
 
 def split_pages(
     input_pdf: Path = typer.Argument(..., help="Path to the input PDF file"),
-    every: Optional[int] = typer.Option(
+    every: int | None = typer.Option(
         None, "--every", help="Split into chunks of this many pages"
     ),
-    ranges: Optional[str] = typer.Option(
+    ranges: str | None = typer.Option(
         None,
         "--ranges",
         help="Split by page spec, one output file per comma-separated element",
@@ -1087,7 +1090,7 @@ def rotate_pages(
     pages_spec: str = typer.Option(
         ..., "--pages", help="Pages to rotate, for example '1-3' or '4-'"
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None, "--output", "-o", help="Path of the PDF to write"
     ),
     in_place: bool = typer.Option(
@@ -1136,7 +1139,7 @@ def crop_pages(
     pages_spec: str = typer.Option(
         ..., "--pages", help="Pages to crop, for example '1-3' or '4-'"
     ),
-    output_pdf: Optional[Path] = typer.Option(
+    output_pdf: Path | None = typer.Option(
         None, "--output", "-o", help="Path of the PDF to write"
     ),
     in_place: bool = typer.Option(

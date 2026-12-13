@@ -3,7 +3,6 @@
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import pikepdf
 import typer
@@ -26,10 +25,10 @@ class BackupStatus:
     output_file: Path
     backup_file: Path
     exists: bool
-    size: Optional[int] = None
-    age_seconds: Optional[float] = None
+    size: int | None = None
+    age_seconds: float | None = None
     stale: bool = False
-    readable: Optional[bool] = None
+    readable: bool | None = None
 
 
 def format_age(seconds: float) -> str:

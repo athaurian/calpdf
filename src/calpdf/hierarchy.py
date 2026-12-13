@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from statistics import median
-from typing import Optional, Sequence
 
 # Keyword classes.
 PART = "PART"
@@ -99,8 +99,8 @@ class EntrySignals:
     """
 
     title: str
-    x: Optional[float] = None
-    size: Optional[float] = None
+    x: float | None = None
+    size: float | None = None
     indent: int = 0
     level: int = 1
 
@@ -218,7 +218,7 @@ def _resolve_x(entries: Sequence[EntrySignals]) -> list[float]:
     ]
 
 
-def _font_tiers(sizes: Sequence[Optional[float]]) -> list[int]:
+def _font_tiers(sizes: Sequence[float | None]) -> list[int]:
     """Return one font tier per entry, largest size first."""
     known = [size for size in sizes if size is not None and size > 0]
     if not known:
@@ -250,7 +250,7 @@ def x_indent_bands(entries: Sequence[EntrySignals]) -> list[int]:
     return [bands[x] for x in x_values]
 
 
-def structural_depth(signature: Signature) -> Optional[int]:
+def structural_depth(signature: Signature) -> int | None:
     """Return the depth implied by structural precedence, or None.
 
     Keyword labels and numbering schemas each imply a depth, and the deeper
@@ -285,8 +285,8 @@ def _signatures(entries: Sequence[EntrySignals]) -> list[Signature]:
 
 
 def _transition(
-    a: Signature, b: Signature, a_base: Optional[int], b_base: Optional[int]
-) -> Optional[tuple[Signature, Signature]]:
+    a: Signature, b: Signature, a_base: int | None, b_base: int | None
+) -> tuple[Signature, Signature] | None:
     """Return the (shallower, deeper) hint for one adjacent pair, or None.
 
     The x band decides first because it is the printed layout. Structural
@@ -375,8 +375,8 @@ def _anchor_sentinels(
 
 
 def assign_global_levels(
-    entries: Sequence[EntrySignals], max_depth: Optional[int] = None
-) -> Optional[list[int]]:
+    entries: Sequence[EntrySignals], max_depth: int | None = None
+) -> list[int] | None:
     """Map the ToC to a global hierarchy and repair the level sequence.
 
     A ToC has a global skeleton when its numbering implies at least two depths,

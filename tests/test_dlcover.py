@@ -2,10 +2,10 @@
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from typer.testing import CliRunner
 
 import pytest
 import requests
+from typer.testing import CliRunner
 
 from calpdf.cli import app
 from calpdf.common import AppError

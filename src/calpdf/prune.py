@@ -1,7 +1,6 @@
 """PDF structure pruning after page removal."""
 
 from dataclasses import dataclass
-from typing import Optional
 
 import pikepdf
 
@@ -68,7 +67,7 @@ def destination_name_variants(obj) -> set[str]:
     return {text, "/" + text}
 
 
-def page_objgen_from_destination(dest) -> Optional[tuple[int, int]]:
+def page_objgen_from_destination(dest) -> tuple[int, int] | None:
     if isinstance(dest, pikepdf.Array) and len(dest) > 0:
         try:
             return dest[0].objgen

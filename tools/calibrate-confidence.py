@@ -23,8 +23,8 @@ import argparse
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 PSEUDO_BOOKS = 3.0
 FOLDS = 5
@@ -55,7 +55,7 @@ def book_precisions(rows: Iterable[dict]) -> dict[str, float]:
     return {book: hit / total for book, (hit, total) in counts.items() if total}
 
 
-def mean_precision(rows: Iterable[dict]) -> Optional[float]:
+def mean_precision(rows: Iterable[dict]) -> float | None:
     precisions = book_precisions(rows)
     if not precisions:
         return None
@@ -79,7 +79,7 @@ def fold_of(book: str) -> int:
 
 
 def fit(
-    rows: list[dict], train: Optional[list[dict]] = None
+    rows: list[dict], train: list[dict] | None = None
 ) -> dict[str, tuple[float, ...]]:
     source = rows if train is None else train
     tiers = sorted({row["tier"] for row in rows if row["tier"]})
