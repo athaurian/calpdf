@@ -69,13 +69,13 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
 
 A feature is `true` only when every command it requires is available. A front end can then degrade instead of invoking a missing command. Each bullet below names one key.
 
-- **`ocr`** covers text extraction from pages without a text layer
-- **`ocrTextLayer`** covers writing an OCR text layer into a PDF
-- **`search`** covers page text search
-- **`annotations`** covers the annotation inventory
-- **`pages`** covers the page operation commands
-- **`forms`** covers the form commands
-- **`encryption`** covers password-protected documents
+- **`ocr`** covers text extraction from pages without a text layer.
+- **`ocrTextLayer`** covers writing an OCR text layer into a PDF.
+- **`search`** covers page text search.
+- **`annotations`** covers the annotation inventory.
+- **`pages`** covers the page operation commands.
+- **`forms`** covers the form commands.
+- **`encryption`** covers password-protected documents.
 
 ### `externalTools`
 
@@ -166,8 +166,8 @@ A JSON array of bookmark entries, printed to stdout or written to `--output`. Th
 ]
 ```
 
-- **`pageNumber`** is a 1-indexed physical page, or `null` for a bookmark without a page target
-- **No outline** produces `[]`
+- **`pageNumber`** is a 1-indexed physical page, or `null` for a bookmark without a page target.
+- **No outline** produces `[]`.
 
 No field changes are planned for this shape.
 
@@ -190,9 +190,9 @@ With `--format json` (and `--format text` remains the default), the command prin
 }
 ```
 
-- **`bookmarks`** is the number of outline entries after the write, and `cleared` is `true` when it is 0
-- **`backup`** is `null` when the write targeted a separate output file
-- **`warnings`** is reserved for non-fatal messages and is always empty in schema version 1
+- **`bookmarks`** is the number of outline entries after the write, and `cleared` is `true` when it is 0.
+- **`backup`** is `null` when the write targeted a separate output file.
+- **`warnings`** is reserved for non-fatal messages and is always empty in schema version 1.
 
 ### `info`
 
@@ -210,8 +210,8 @@ With `--format json` (and `--format text` remains the default), the command prin
 }
 ```
 
-- **`pagesDetail`** has one entry per page, with the MediaBox size after rotation
-- **`outline`** counts the top-level bookmarks and the whole tree
+- **`pagesDetail`** has one entry per page, with the MediaBox size after rotation.
+- **`outline`** counts the top-level bookmarks and the whole tree.
 
 ### `audit-toc`
 
@@ -278,11 +278,11 @@ A JSON array of ToC entries in the same format as `export-toc`, with extra keys 
 ]
 ```
 
-- **`confidence`** is between 0 and 1 and is the only score `--min-confidence` gates
-- **`levelConfidence`** is between 0 and 1 and estimates nesting reliability
-- **`evidence`** records the printed page token, the mapping, and the match details
-- **`evidence.recovery`** and **`evidence.subtree`** appear only on entries that carry them
-- **No candidates** produces `[]`
+- **`confidence`** is between 0 and 1 and is the only score `--min-confidence` gates.
+- **`levelConfidence`** is between 0 and 1 and estimates nesting reliability.
+- **`evidence`** records the printed page token, the mapping, and the match details.
+- **`evidence.recovery`** and **`evidence.subtree`** appear only on entries that carry them.
+- **No candidates** produces `[]`.
 
 See [`enrich-toc`](../commands/enrich-toc.md#output) for the full key list. No field changes are planned for this shape.
 
@@ -322,10 +322,10 @@ One report object on stdout with `--format json` (the default). `--format text` 
 }
 ```
 
-- **`stats.written`** is the number of link annotations written, or `0` when nothing was written
-- **`outputFile`** appears only when the annotated PDF was written
-- **`links[].resolution`** names the evidence behind a link, listed in [`link-refs`](../commands/link-refs.md#output)
-- **`stats.droppedByReason`** counts every dropped reference by reason
+- **`stats.written`** is the number of link annotations written, or `0` when nothing was written.
+- **`outputFile`** appears only when the annotated PDF was written.
+- **`links[].resolution`** names the evidence behind a link, listed in [`link-refs`](../commands/link-refs.md#output).
+- **`stats.droppedByReason`** counts every dropped reference by reason.
 
 **Planned.** A `truncated` flag when `--max-links` drops references, and a `compact` mode that omits `links` while keeping the counts.
 
@@ -357,10 +357,10 @@ One object with the per-page OCR result.
 }
 ```
 
-- **`ocrPages`** lists the pages marked `ocr` or `ocr-empty`
-- **`skippedPages`** lists the remaining pages, including pages outside `--pages`
-- **`pageText[].source`** is `text`, `ocr`, or `ocr-empty`
-- **`lang`** and **`language`** both carry the Tesseract language code, and `language` is the name used by the contract
+- **`ocrPages`** lists the pages marked `ocr` or `ocr-empty`.
+- **`skippedPages`** lists the remaining pages, including pages outside `--pages`.
+- **`pageText[].source`** is `text`, `ocr`, or `ocr-empty`.
+- **`lang`** and **`language`** both carry the Tesseract language code, and `language` is the name used by the contract.
 
 | Field            | Meaning                                      |
 | :--------------- | :------------------------------------------- |
@@ -404,9 +404,9 @@ One object with every match, in page order.
 }
 ```
 
-- **`start`** and **`end`** are character offsets in the whitespace-collapsed page text
-- **`truncated`** is `true` when `--max-results` stopped the scan early
-- **`warnings`** reports a missing text layer with a hint to run `ocr`
+- **`start`** and **`end`** are character offsets in the whitespace-collapsed page text.
+- **`truncated`** is `true` when `--max-results` stopped the scan early.
+- **`warnings`** reports a missing text layer with a hint to run `ocr`.
 
 ### `annotations`
 
@@ -440,8 +440,8 @@ One object with one record per annotation, in page and `/Annots` order.
 ```
 
 - Every optional annotation field is `null` when absent or malformed
-- **`isWidget`** marks form widgets, which are excluded unless `--include-widgets` is set
-- **`warnings`** lists skipped entries, such as an `/Annots` value that is not an array
+- **`isWidget`** marks form widgets, which are excluded unless `--include-widgets` is set.
+- **`warnings`** lists skipped entries, such as an `/Annots` value that is not an array.
 
 ### Page operations
 
@@ -459,13 +459,13 @@ Each page operation command prints one object with `--format json`.
 }
 ```
 
-- **`input`** is a path string, or a list of paths for `merge-pages`
-- **`output`** is the written PDF, or the output directory for `split-pages`
-- **`pages`** is the number of pages written
-- **`pageNumbers`** lists the selected or modified pages when the command has them
-- **`split-pages`** adds an `outputs` list of `{file, pages}` objects
-- **`rotate-pages`** adds `degrees`, and `crop-pages` adds `box`
-- **In-place runs** add `inPlace` and `backup`
+- **`input`** is a path string, or a list of paths for `merge-pages`.
+- **`output`** is the written PDF, or the output directory for `split-pages`.
+- **`pages`** is the number of pages written.
+- **`pageNumbers`** lists the selected or modified pages when the command has them.
+- **`split-pages`** adds an `outputs` list of `{file, pages}` objects.
+- **`rotate-pages`** adds `degrees`, and `crop-pages` adds `box`.
+- **In-place runs** add `inPlace` and `backup`.
 
 ### `form-fields` and `fill-form`
 
@@ -512,6 +512,6 @@ Each page operation command prints one object with `--format json`.
 }
 ```
 
-- **`applied`** contains the PDF values that were written, not the JSON input
-- **`xfa`** is `true` when the form is XFA, which `fill-form` rejects
-- **`skipped`** lists fields that were not written, with a reason
+- **`applied`** contains the PDF values that were written, not the JSON input.
+- **`xfa`** is `true` when the form is XFA, which `fill-form` rejects.
+- **`skipped`** lists fields that were not written, with a reason.

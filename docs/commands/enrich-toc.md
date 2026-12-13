@@ -86,7 +86,7 @@ JSON output is a list of ToC entries in the same format as
   `evidence.calibrationBucket` its bucket inside that tier
 - **`evidence.levelSource`:** Names the signal that set the level (`toc-global`,
   `toc-prefix`, `toc-indent`, `heading-tier`, `heading-only`, or
-  `subtree-numbering`)
+  `subtree-numbering`).
 - `evidence.recovery` appears only on entries recovered after reconciliation
   and names the origin (`toc_matched` or `toc_unmatched`), the reason
   (`mapped-page` or `bracket-interpolation`), and the target page
