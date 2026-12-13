@@ -494,6 +494,23 @@ def test_ocr_images_is_opt_in(tmp_path: Path):
 
 
 @requires_ocr
+def test_image_boxes_tolerate_a_short_cm(tmp_path: Path):
+    image = _text_image(tmp_path)
+    path = tmp_path / "short-cm.pdf"
+    pdf = pikepdf.Pdf.new()
+    _add_image_region(pdf, image, (72, 500, 300, 80))
+    # Some producers omit the trailing translation zeros of cm.
+    pdf.pages[0].obj["/Contents"] = pdf.make_stream(b"q 300 80 72 500 cm /Im0 Do Q")
+    pdf.save(path)
+    pdf.close()
+    with pikepdf.open(path) as opened:
+        boxes = ocr._image_boxes(opened.pages[0])
+    assert len(boxes) == 1
+    assert boxes[0][2] > boxes[0][0]
+    assert boxes[0][3] > boxes[0][1]
+
+
+@requires_ocr
 def test_min_text_chars_ocrs_caption_only_pages(tmp_path: Path):
     image = _text_image(tmp_path)
     path = tmp_path / "caption.pdf"
