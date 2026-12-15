@@ -110,6 +110,7 @@ name = "calpdf"
 version = "0.3.0"
 source = { editable = "." }
 dependencies = [
+    { name = "click" },
     { name = "httpx" },
     { name = "json-repair" },
     { name = "nim-client" },
@@ -141,6 +142,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "click" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "json-repair", specifier = ">=0.64.10" },
     { name = "nim-client", editable = "../nim-client" },
