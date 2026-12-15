@@ -18,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -789,6 +790,7 @@ def _collect_region_ocr(
         "skipped_pages": [
             index for index in range(1, page_count + 1) if index != page_number
         ],
+        "rotated_pages": 0,
         "page_text": page_text,
         "output": None,
         "in_place": False,
@@ -1359,6 +1361,7 @@ def collect_layout_ocr(
         "oem": oem,
         "ocr_pages": ocr_pages,
         "skipped_pages": skipped_pages,
+        "rotated_pages": 0,
         "page_text": page_text,
         "output": None,
         "in_place": False,
@@ -1463,6 +1466,43 @@ def _page_source(
     if not before.strip():
         return _SOURCE_OCR_EMPTY
     return _SOURCE_TEXT
+
+
+def _count_rotated(input_path: Path, output_path: Path, pages: Iterable[int]) -> int:
+    """Count pages in *pages* whose output rotation differs from the input.
+
+    A page that is missing from either file or cannot be read counts as not
+    rotated. This keeps a damaged output page from failing the OCR run.
+    """
+    try:
+        with pikepdf.open(input_path) as source, pikepdf.open(output_path) as output:
+            count = 0
+            for page_number in pages:
+                try:
+                    if not 1 <= page_number <= len(source.pages):
+                        continue
+                    if not 1 <= page_number <= len(output.pages):
+                        continue
+                    before = (
+                        int(source.pages[page_number - 1].obj.get("/Rotate", 0)) % 360
+                    )
+                    after = (
+                        int(output.pages[page_number - 1].obj.get("/Rotate", 0)) % 360
+                    )
+                except (
+                    AttributeError,
+                    IndexError,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                    pikepdf.PdfError,
+                ):
+                    continue
+                if before != after:
+                    count += 1
+            return count
+    except (OSError, TypeError, ValueError, pikepdf.PdfError):
+        return 0
 
 
 def collect_ocr(
@@ -1773,6 +1813,10 @@ def collect_ocr(
                 "quality and the language."
             )
 
+        rotated_pages = (
+            _count_rotated(input_pdf, temp_pdf, ocr_pages) if rotate_pages else 0
+        )
+
         output_path: Path | None = None
         backup: Path | None = None
         if target is not None:
@@ -1822,6 +1866,7 @@ def collect_ocr(
         "dpi": dpi,
         "ocr_pages": ocr_pages,
         "skipped_pages": skipped_pages,
+        "rotated_pages": rotated_pages,
         "page_text": page_text,
         "output": str(output_path) if output_path is not None else None,
         "in_place": in_place,

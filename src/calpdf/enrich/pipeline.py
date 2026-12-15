@@ -411,6 +411,7 @@ def collect_enrich(
             "headings": len(headings),
             "matched": len(records),
             "kept": count_toc_entries(final),
+            "gate_filtered": len(dropped_nodes),
             "min_confidence": min_confidence,
             "min_record_confidence": confidences[0] if confidences else None,
             "median_confidence": (

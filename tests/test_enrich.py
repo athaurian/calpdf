@@ -1774,6 +1774,22 @@ def test_collect_enrich_headings_only(monkeypatch, sample_pdf_with_toc: Path):
     assert gated["entries"] == []
 
 
+def test_collect_enrich_gate_filtered_counts_dropped_candidates(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    _patch_pipeline(monkeypatch, _simple_page_texts(), _simple_xml())
+    result = enrich.collect_enrich(sample_pdf_with_toc, headings_only=True)
+    assert result["entries"] == []
+    assert result["stats"]["matched"] == 2
+    assert result["stats"]["gate_filtered"] == 2
+    assert result["stats"]["kept"] == 0
+    ungated = enrich.collect_enrich(
+        sample_pdf_with_toc, headings_only=True, min_confidence=0.0
+    )
+    assert ungated["stats"]["gate_filtered"] == 0
+    assert ungated["stats"]["kept"] == 2
+
+
 def test_collect_enrich_falls_back_to_headings(monkeypatch, sample_pdf_with_toc: Path):
     page_texts = ["", "2", "Chapter One 3", "4", "Chapter Two 5"]
     _patch_pipeline(monkeypatch, page_texts, _simple_xml())

@@ -40,6 +40,7 @@ CONTRACT_KEYS = {
     "dpi",
     "ocr_pages",
     "skipped_pages",
+    "rotated_pages",
     "page_text",
     "output",
     "in_place",
@@ -604,6 +605,7 @@ def _payload(**overrides) -> dict:
         "dpi": 300,
         "ocr_pages": [],
         "skipped_pages": [1],
+        "rotated_pages": 0,
         "page_text": [{"page": 1, "source": "text", "text": "hi"}],
         "output": None,
         "in_place": False,
@@ -860,6 +862,48 @@ def test_page_source_marks_redo_pages_as_ocr():
     assert ocr._page_source(1, selected, "redo", "", "") == "ocr-empty"
     assert ocr._page_source(1, selected, "skip", "same", "same") == "text"
     assert ocr._page_source(2, selected, "redo", "same", "same") == "text"
+
+
+def _pdf_with_rotations(path: Path, rotations: list[int]) -> Path:
+    pdf = pikepdf.Pdf.new()
+    for rotation in rotations:
+        page = pdf.add_blank_page(page_size=(612, 792))
+        if rotation:
+            page.obj["/Rotate"] = rotation
+    pdf.save(path)
+    pdf.close()
+    return path
+
+
+def test_count_rotated_counts_only_listed_pages(tmp_path: Path):
+    source = _pdf_with_rotations(tmp_path / "before.pdf", [90, 0, 180])
+    output = _pdf_with_rotations(tmp_path / "after.pdf", [0, 0, 90])
+    assert ocr._count_rotated(source, output, [1, 2, 3]) == 2
+    assert ocr._count_rotated(source, output, [1]) == 1
+    assert ocr._count_rotated(source, output, [2]) == 0
+    assert ocr._count_rotated(source, output, []) == 0
+
+
+def test_count_rotated_missing_or_unreadable_output_is_not_rotated(tmp_path: Path):
+    source = _pdf_with_rotations(tmp_path / "before.pdf", [90])
+    output = _pdf_with_rotations(tmp_path / "after.pdf", [0])
+    assert ocr._count_rotated(source, output, [99]) == 0
+    assert ocr._count_rotated(source, tmp_path / "missing.pdf", [1]) == 0
+
+
+@requires_ocr
+def test_collect_ocr_reports_rotated_pages(tmp_path: Path):
+    path = tmp_path / "sideways.pdf"
+    pdf = pikepdf.Pdf.new()
+    _add_text_page(pdf, "Rotated OCR heading text for detection")
+    pdf.pages[0].obj["/Rotate"] = 90
+    pdf.save(path)
+    pdf.close()
+    plain = ocr.collect_ocr(path, mode="force", dpi=300, jobs=1)
+    assert plain["rotated_pages"] == 0
+    rotated = ocr.collect_ocr(path, mode="force", rotate_pages=True, dpi=300, jobs=1)
+    assert rotated["ocr_pages"] == [1]
+    assert rotated["rotated_pages"] == 1
 
 
 # ---------------------------------------------------------------------------

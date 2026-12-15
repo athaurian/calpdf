@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from calpdf import cascade
 from calpdf.cascade import (
     Budget,
     BudgetState,
@@ -397,8 +399,50 @@ def test_run_cascade_builds_a_valid_document(sample_pdf: Path, tmp_path: Path) -
     assert len(result.document.pages) == 3
     assert all(page.blocks for page in result.document.pages)
     assert validate(result.document) == []
-    assert result.ledger.calls == 3
+    # With ocrmypdf available the OCR-local fallback also runs per page.
+    expected_calls = 6 if shutil.which("ocrmypdf") else 3
+    assert result.ledger.calls == expected_calls
     assert len(result.profiles) == 3
+
+
+def test_run_cascade_page_unreadable_warning(
+    monkeypatch: pytest.MonkeyPatch, sample_pdf: Path, tmp_path: Path
+) -> None:
+    original = cascade.profile_page
+
+    def flaky_profile(entry, **kwargs):
+        if int(entry.get("page", 0)) == 2:
+            raise ValueError("synthetic profile failure on page 2")
+        return original(entry, **kwargs)
+
+    monkeypatch.setattr(cascade, "profile_page", flaky_profile)
+    workdir = tmp_path / "work"
+    result = run_cascade(
+        sample_pdf,
+        cache=Cache(workdir / "cache"),
+        ledger=Ledger(workdir / "ledger.jsonl"),
+        budget=Budget.unlimited(),
+        workdir=workdir,
+    )
+    assert len(result.document.pages) == 3
+    assert [profile.page for profile in result.profiles] == [1, 3]
+    bad_page = result.document.pages[1]
+    assert bad_page.number == 2
+    assert bad_page.text == ""
+    assert bad_page.blocks == []
+    assert bad_page.crop_box is None
+    assert bad_page.media_box is None
+    assert [warning.code for warning in bad_page.warnings] == [
+        "CASCADE_PAGE_UNREADABLE"
+    ]
+    assert bad_page.warnings[0].page == 2
+    assert "synthetic profile failure" in bad_page.warnings[0].message
+    assert any(
+        warning.code == "CASCADE_PAGE_UNREADABLE"
+        for warning in result.document.warnings
+    )
+    assert result.document.pages[0].blocks
+    assert result.document.pages[2].blocks
 
 
 def test_run_cascade_cache_hits(sample_pdf: Path, tmp_path: Path) -> None:
@@ -419,8 +463,9 @@ def test_run_cascade_cache_hits(sample_pdf: Path, tmp_path: Path) -> None:
         budget=Budget.unlimited(),
         workdir=workdir,
     )
-    assert first.ledger.calls == 3
-    assert second.ledger.cache_hits == 3
+    expected_calls = 6 if shutil.which("ocrmypdf") else 3
+    assert first.ledger.calls == expected_calls
+    assert second.ledger.cache_hits == expected_calls
     assert second.ledger.calls == 0
 
 

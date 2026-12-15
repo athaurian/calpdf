@@ -157,7 +157,7 @@ both the model and cascade domain codes.
 | `CASCADE_SOURCE_UNREADABLE` | `CALPDF-E001` | `source_unreadable` |
 | `MODEL_PAGE_RANGE` | `CALPDF-E002` | `page_range` |
 | `MODEL_SOURCE_UNSUPPORTED_MIME` | `CALPDF-E003` | `source_unsupported_mime` |
-| `CASCADE_PAGE_UNREADABLE` (planned) | `CALPDF-E003` | `page_unreadable` |
+| `CASCADE_PAGE_UNREADABLE` | `CALPDF-E003` | `page_unreadable` |
 | `MODEL_INVALID` | `CALPDF-E008` | `model_invalid` |
 | `MODEL_VERSION_UNSUPPORTED` | `CALPDF-E008` | `model_version_unsupported` |
 | `MODEL_BASE_MISMATCH` | `CALPDF-E008` | `model_base_mismatch` |
@@ -447,6 +447,7 @@ One object with the per-page OCR result.
   "dpi": 300,
   "ocr_pages": [1, 2, 3, 7],
   "skipped_pages": [4, 5],
+  "rotated_pages": 1,
   "page_text": [
     { "page": 1, "source": "ocr", "text": "Contents" },
     { "page": 4, "source": "text", "text": "Already has a text layer" }
@@ -460,6 +461,7 @@ One object with the per-page OCR result.
 
 - **`ocr_pages`** lists the pages marked `ocr` or `ocr-empty`.
 - **`skipped_pages`** lists the remaining pages, including pages outside `--pages`.
+- **`rotated_pages`** counts OCR-processed pages whose output `/Rotate` differs from the input `/Rotate`. It is `0` unless `--rotate-pages` was requested, and skipped pages never count.
 - **`page_text[].source`** is `text`, `ocr`, or `ocr-empty`.
 - **`lang`** and **`language`** both carry the Tesseract language code, and `language` is the name used by the contract.
 - **Region mode** (`--bbox`) sets `mode` to `region` and `backend` to `tesseract`, echoes the requested rectangle as `bbox`, and keeps one `page_text` record per page with only the selected page carrying the region text.
@@ -475,6 +477,7 @@ One object with the per-page OCR result.
 | `output`          | Written PDF path (from `--pdf-output` or `--in-place`), or `null` in text-only mode |
 | `in_place`        | Whether the PDF was replaced in place                                               |
 | `backup`          | Backup path for an in-place write, or `null`                                        |
+| `rotated_pages`   | Count of OCR-processed pages whose output rotation differs from the input, `0` unless `--rotate-pages` was requested |
 | `warnings`        | Array of strings with non-fatal messages                                            |
 | `bbox`            | Requested region `[x, y, width, height]`, only in region mode                       |
 

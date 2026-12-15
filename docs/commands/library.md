@@ -17,10 +17,10 @@ The four commands run one loop. `scan` is read-only. `plan` reads the library an
 
 `scan` opens `metadata.db` read-only and records one book record per book:
 
-- Calibre metadata.
-- Each stored format with its hash, page count, encryption state, signed state and embedded PDF metadata.
-- `cover.jpg` when present.
-- Outline statistics from the same fields `audit-toc` reports. Sorted outline target pages are stored too.
+- Calibre metadata
+- Each stored format with its hash, page count, encryption state, signed state and embedded PDF metadata
+- `cover.jpg` when present
+- Outline statistics from the same fields `audit-toc` reports, including sorted outline target pages
 
 A missing format file records `file missing` as its read error. Scan captures embedded metadata in that same parse. It does not parse each PDF twice for the outline statistics.
 
@@ -36,11 +36,11 @@ The snapshot is pinned by a hash of the database and every book record. A manife
 
 `plan` turns a snapshot into findings. Each finding records:
 
-- The current value.
-- The proposed value.
-- A confidence.
-- Evidence.
-- A reversible action.
+- The current value
+- The proposed value
+- A confidence
+- Evidence
+- A reversible action
 
 | Dimension | Condition                                                                             | Action            | Confidence |
 | --------- | ------------------------------------------------------------------------------------- | ----------------- | ---------- |

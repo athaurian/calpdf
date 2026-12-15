@@ -74,24 +74,29 @@ JSON output is a list of ToC entries in the same format as
 ]
 ```
 
-- `page_number` is always a physical page, counting from 1
+- `page_number` is always a physical page, counting from 1.
 - `confidence` is between 0 and 1. It estimates the precision of the entry's
   provenance tier and calibration bucket, and it is the only score
-  `--min-confidence` gates
+  `--min-confidence` gates.
 - `level_confidence` is between 0 and 1. It estimates the reliability of the
-  nesting depth and is never used to prune
+  nesting depth and is never used to prune.
 - `evidence` records the printed page token, how it was mapped, the matched
-  heading page, the page distance, and the title similarity
+  heading page, the page distance, and the title similarity.
 - `evidence.provenance` names the confidence tier and
-  `evidence.calibration_bucket` its bucket inside that tier
+  `evidence.calibration_bucket` its bucket inside that tier.
 - **`evidence.level_source`:** Names the signal that set the level (`toc-global`,
   `toc-prefix`, `toc-indent`, `heading-tier`, `heading-only`, or
   `subtree-numbering`).
 - `evidence.recovery` appears only on entries recovered after reconciliation
   and names the origin (`toc_matched` or `toc_unmatched`), the reason
-  (`mapped-page` or `bracket-interpolation`), and the target page
+  (`mapped-page` or `bracket-interpolation`), and the target page.
 - `evidence.subtree` appears only on induced sub-entries and names the parent
-  title and page, the section number and the font tier
+  title and page, the section number and the font tier.
+
+The pipeline report stats carry `stats.gate_filtered`, the count of candidate
+entries dropped by the `--min-confidence` gate in the same pass. The count is
+computed during pruning in that pass, so one run reports how many candidates
+the gate removed.
 
 A printed-ToC entry that the threshold would drop can still be recovered when
 its target page and verbatim title are corroborated, and its confidence is

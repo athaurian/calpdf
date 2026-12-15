@@ -790,13 +790,53 @@ def run_cascade(
 
         for entry in layout["layout"]:
             number = int(entry["page"])
-            rotation = int(entry["rotation"]) % 360
-            crop_box, media_box = _page_boxes(pdf.pages[number - 1], rotation)
-            profile = profile_page(
-                entry,
-                min_text_chars=policy.min_text_chars,
-                max_replacement_ratio=policy.max_replacement_ratio,
-            )
+            try:
+                rotation = int(entry["rotation"]) % 360
+                crop_box, media_box = _page_boxes(pdf.pages[number - 1], rotation)
+                profile = profile_page(
+                    entry,
+                    min_text_chars=policy.min_text_chars,
+                    max_replacement_ratio=policy.max_replacement_ratio,
+                )
+            except (CalpdfError, IndexError, KeyError, TypeError, ValueError) as exc:
+                warning = Warning(
+                    code="CASCADE_PAGE_UNREADABLE",
+                    message=f"Page {number} is unreadable: {exc}",
+                    severity=Severity.WARNING,
+                    page=number,
+                )
+                try:
+                    entry_rotation = int(entry.get("rotation", 0)) % 360
+                except (TypeError, ValueError):
+                    entry_rotation = 0
+                valid_rotation = (
+                    entry_rotation if entry_rotation in (0, 90, 180, 270) else 0
+                )
+                try:
+                    entry_width = float(entry.get("width") or 0)
+                except (TypeError, ValueError):
+                    entry_width = 0.0
+                try:
+                    entry_height = float(entry.get("height") or 0)
+                except (TypeError, ValueError):
+                    entry_height = 0.0
+                model_pages.append(
+                    Page(
+                        id=f"{document_id}:p{number:04d}",
+                        number=number,
+                        label=labels.get(number),
+                        width=entry_width,
+                        height=entry_height,
+                        rotation=valid_rotation,  # type: ignore[arg-type]
+                        crop_box=None,
+                        media_box=None,
+                        text="",
+                        blocks=[],
+                        warnings=[warning],
+                    )
+                )
+                all_warnings.extend([warning])
+                continue
             profiles.append(profile)
             page_warnings: list[Warning] = []
             page_completed = frozenset(
