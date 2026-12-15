@@ -74,8 +74,10 @@ dev = [
 [tool.ruff]
 target-version = "py311"
 line-length = 88
-# context/ contains review documents that quote Python, not project code.
-extend-exclude = ["context"]
+# context/ and architecture/history/ contain review documents that quote
+# Python, not project code. Formatting quoted code inside those records
+# would rewrite history, so ruff leaves them alone.
+extend-exclude = ["context", "architecture/history"]
 
 [tool.ruff.lint]
 select = [

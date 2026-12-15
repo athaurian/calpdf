@@ -238,6 +238,7 @@ class TestDocumentationDrift:
         ]
         objects = [payload for payload in payloads if isinstance(payload, dict)]
         assert objects
+
         # The handshake contract (capabilities and the error envelope) carries
         # the contract version, every data document carries schema_version 1.
         def is_contract(payload: dict) -> bool:
