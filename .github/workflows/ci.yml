@@ -11,6 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # pyproject.toml pins nim-client to the sibling path ../nim-client
+      # ([tool.uv.sources]). A lone calpdf checkout has no sibling, so uv
+      # sync fails before any job runs. Check out nim-client next to this
+      # repository and link it into the sibling path uv expects.
+      - uses: actions/checkout@v4
+        with:
+          repository: athaurian/nim-client
+          path: nim-client-src
+      - name: Place the nim-client sibling
+        run: ln -s "$GITHUB_WORKSPACE/nim-client-src" "$GITHUB_WORKSPACE/../nim-client"
       - name: Install uv
         uses: astral-sh/setup-uv@v4
       - name: Set up Python
@@ -31,6 +41,16 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+      # pyproject.toml pins nim-client to the sibling path ../nim-client
+      # ([tool.uv.sources]). A lone calpdf checkout has no sibling, so uv
+      # sync fails before any job runs. Check out nim-client next to this
+      # repository and link it into the sibling path uv expects.
+      - uses: actions/checkout@v4
+        with:
+          repository: athaurian/nim-client
+          path: nim-client-src
+      - name: Place the nim-client sibling
+        run: ln -s "$GITHUB_WORKSPACE/nim-client-src" "$GITHUB_WORKSPACE/../nim-client"
       - name: Install uv
         uses: astral-sh/setup-uv@v4
       - name: Set up Python ${{ matrix.python-version }}
