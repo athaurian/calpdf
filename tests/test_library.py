@@ -2731,7 +2731,7 @@ def test_report_table_sorted_by_book_and_id_with_truncation_footer(
     )
     monkeypatch.setattr(
         "shutil.get_terminal_size",
-        lambda *args, **kwargs: type("Size", (), {"columns": 50, "lines": 20})(),
+        lambda *args, **kwargs: os.terminal_size((50, 20)),
     )
     table = render_report_table(manifest)
     lines = table.splitlines()
