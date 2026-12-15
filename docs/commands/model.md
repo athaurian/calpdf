@@ -16,33 +16,33 @@ Blocks are stored in reading order, and the array index is the order. A block id
 
 `--include-raw` adds low-level primitives to each page:
 
-- Per-character boxes.
-- Drawn rules.
-- Embedded images.
-- Tagged structure.
+- Per-character boxes
+- Drawn rules
+- Embedded images
+- Tagged structure
 
 Raw data is excluded from the document hash, so turning it on or off never changes a patch base or a determinism check.
 
 ## Views
 
-| View | Output |
-| :--- | :--- |
-| `json` | The model as JSON |
-| `text` | Page text, pages separated by a form feed |
+| View       | Output                                             |
+| :--------- | :------------------------------------------------- |
+| `json`     | The model as JSON                                  |
+| `text`     | Page text, pages separated by a form feed          |
 | `markdown` | Blocks rendered by kind, with tables as GFM tables |
-| `latex` | Display formulas as equation environments |
-| `html` | Tables as HTML tables, other blocks as paragraphs |
+| `latex`    | Display formulas as equation environments          |
+| `html`     | Tables as HTML tables, other blocks as paragraphs  |
 
 ## Options
 
-| Option                                 | Default | Description                                             |
-| :------------------------------------- | :------ | :------------------------------------------------------ |
-| `--pages TEXT`                         | all     | Pages to model, such as `1,4-6` or `9-`                  |
-| `--view [json\|text\|markdown\|latex\|html]` | `json`  | Output view                                             |
-| `--out PATH`                           | stdout  | Output path, `-` for stdout                             |
-| `--include-provenance`                 | off     | Include block provenance in JSON                        |
-| `--include-raw`                        | off     | Include raw primitives in JSON                          |
-| `--max-chars INTEGER`                  | `0`     | Output cap in characters, `0` for no limit              |
+| Option                                       | Default | Description                                |
+| :------------------------------------------- | :------ | :----------------------------------------- |
+| `--pages TEXT`                               | all     | Pages to model, such as `1,4-6` or `9-`    |
+| `--view [json\|text\|markdown\|latex\|html]` | `json`  | Output view                                |
+| `--out PATH`                                 | stdout  | Output path, `-` for stdout                |
+| `--include-provenance`                       | off     | Include block provenance in JSON           |
+| `--include-raw`                              | off     | Include raw primitives in JSON             |
+| `--max-chars INTEGER`                        | `0`     | Output cap in characters, `0` for no limit |
 
 ## Output
 
@@ -59,7 +59,12 @@ Raw data is excluded from the document hash, so turning it on or off never chang
     "mime": "application/pdf",
     "page_count": 3
   },
-  "meta": { "title": "Book", "encrypted": false, "tagged": false, "page_labels": null },
+  "meta": {
+    "title": "Book",
+    "encrypted": false,
+    "tagged": false,
+    "page_labels": null
+  },
   "pages": [
     {
       "id": "doc-5f25f97604e682d3:p0001",

@@ -42,21 +42,21 @@ The snapshot is pinned by a hash of the database and every book record. A manife
 - Evidence
 - A reversible action
 
-| Dimension | Condition                                                                             | Action            | Confidence |
-| --------- | ------------------------------------------------------------------------------------- | ----------------- | ---------- |
-| metadata  | Title is empty                                                                        | `set_metadata`    | 0.9        |
-| metadata  | Author list is empty                                                                  | `set_metadata`    | 0.8        |
-| metadata  | Series is empty in Calibre but present in the PDF                                     | `set_metadata`    | 0.6        |
-| metadata  | Series is set and its index is empty                                                  | `set_metadata`    | 0.5        |
-| metadata  | No ISBN identifier in Calibre but present in the PDF                                  | `set_metadata`    | 0.6        |
-| cover     | The stored cover is missing                                                           | `replace_cover`   | 0.9        |
+| Dimension | Condition                                                                                                            | Action            | Confidence |
+| --------- | -------------------------------------------------------------------------------------------------------------------- | ----------------- | ---------- |
+| metadata  | Title is empty                                                                                                       | `set_metadata`    | 0.9        |
+| metadata  | Author list is empty                                                                                                 | `set_metadata`    | 0.8        |
+| metadata  | Series is empty in Calibre but present in the PDF                                                                    | `set_metadata`    | 0.6        |
+| metadata  | Series is set and its index is empty                                                                                 | `set_metadata`    | 0.5        |
+| metadata  | No ISBN identifier in Calibre but present in the PDF                                                                 | `set_metadata`    | 0.6        |
+| cover     | The stored cover is missing                                                                                          | `replace_cover`   | 0.9        |
 | cover     | Stored cover is below the minimum and the candidate meets it or strictly improves the min-side with a different hash | `replace_cover`   | 0.7        |
-| toc       | No outline and more than one page                                                     | `apply_toc`       | 0.7        |
-| toc       | Low coverage or too few entries                                                       | `apply_toc`       | 0.5        |
-| toc       | An outline with valid targets                                                         | `link_refs`       | 0.4        |
-| integrity | A format file is missing                                                              | `flag_missing`    | 1.0        |
-| integrity | Two books share a format hash                                                         | `flag_duplicate`  | 1.0        |
-| integrity | The PDF is encrypted or has zero pages                                                | `flag_unreadable` | 1.0        |
+| toc       | No outline and more than one page                                                                                    | `apply_toc`       | 0.7        |
+| toc       | Low coverage or too few entries                                                                                      | `apply_toc`       | 0.5        |
+| toc       | An outline with valid targets                                                                                        | `link_refs`       | 0.4        |
+| integrity | A format file is missing                                                                                             | `flag_missing`    | 1.0        |
+| integrity | Two books share a format hash                                                                                        | `flag_duplicate`  | 1.0        |
+| integrity | The PDF is encrypted or has zero pages                                                                               | `flag_unreadable` | 1.0        |
 
 Findings below `--min-confidence` (default 0.5) are dropped and counted. The `link_refs` confidence of 0.4 is therefore dropped by default. Policy defaults are `toc_min_coverage` 0.15 and `toc_min_entries` 3. `cover_min_pixels` defaults to 200. Coverage is unique outline targets divided by page count. Metadata fields cover title and authors. Series and identifiers are included too. Duplicate checking defaults on. Link detection during plan defaults off. Outline statistics alone propose the ToC, through the internal enrich collector.
 
@@ -97,40 +97,40 @@ The terminal table groups findings by book and sorts by book and finding id. It 
 
 Option defaults:
 
-| Command | Option | Default |
-| ------- | ------ | ------- |
-| `scan` | `--root` | `/data/media/calibre` |
-| `scan` | `--out` | `library-snapshot.json` |
-| `scan` | `--formats` | all stored formats |
-| `plan` | `--snapshot` | required |
-| `plan` | `--out` | required |
-| `plan` | `--min-confidence` | 0.5 |
-| `plan` | `--fetch-covers` | off |
-| `plan` | `--plan-links` | off. Stores exact links for apply when on |
-| `apply` | `--manifest` | required |
-| `apply` | `--id` | one finding per use, or `--all --yes` for bulk |
-| `apply` | `--dry-run` | off |
-| `apply` | `--manage-service` | off |
-| `apply` | `--invalidate-signatures` | off, requires explicit `--id` findings |
-| `report` | `--json` | off |
-| `report` | `--out` | stdout unless set. Forces JSON and writes atomically to the file |
+| Command  | Option                    | Default                                                          |
+| -------- | ------------------------- | ---------------------------------------------------------------- |
+| `scan`   | `--root`                  | `/data/media/calibre`                                            |
+| `scan`   | `--out`                   | `library-snapshot.json`                                          |
+| `scan`   | `--formats`               | all stored formats                                               |
+| `plan`   | `--snapshot`              | required                                                         |
+| `plan`   | `--out`                   | required                                                         |
+| `plan`   | `--min-confidence`        | 0.5                                                              |
+| `plan`   | `--fetch-covers`          | off                                                              |
+| `plan`   | `--plan-links`            | off. Stores exact links for apply when on                        |
+| `apply`  | `--manifest`              | required                                                         |
+| `apply`  | `--id`                    | one finding per use, or `--all --yes` for bulk                   |
+| `apply`  | `--dry-run`               | off                                                              |
+| `apply`  | `--manage-service`        | off                                                              |
+| `apply`  | `--invalidate-signatures` | off, requires explicit `--id` findings                           |
+| `report` | `--json`                  | off                                                              |
+| `report` | `--out`                   | stdout unless set. Forces JSON and writes atomically to the file |
 
 The scratch root for backups and staged files defaults to `/data/scratch-backups` on optiplex and `~/scratch-backups` on thinkpad. `CALPDF_SCRATCH` overrides it.
 
 Error codes:
 
-| Code | Condition |
-| ---- | --------- |
-| `LIBRARY_OUTSIDE_ROOT` | A format path resolves outside the library root |
-| `LIBRARY_MANIFEST_STALE` | The library changed since the snapshot, or a re-pin failed |
-| `LIBRARY_DB_LOCKED` | `calibre-server` or the GUI holds the database, or service consent is unavailable |
-| `LIBRARY_NOT_FOUND` | Book, finding, or file not found. The manifest or snapshot file is missing |
-| `LIBRARY_INVALID_INPUT` | Manifest or snapshot has unreadable JSON, an unsupported `schema_version`, or a malformed structure |
-| `LIBRARY_INVALID_ARGS` | Invalid apply selection, such as `--all` with `--id` or signature invalidation without explicit finding IDs |
-| `LIBRARY_CALIBREDB_FAILED` | `calibredb` could not run or returned a failure outside `check_library` |
-| `LIBRARY_BATCH_FAILED` | One or more findings failed during a batch apply |
-| `LIBRARY_CALIBREDB_MISSING` | `calibredb` is not available for a metadata or cover write |
-| `LIBRARY_CHECK_FAILED` | `calibredb check_library` reported errors, a `calibredb` field key or value contains a comma or colon, or an unreadable PDF was flagged |
-| `LIBRARY_VERIFY_FAILED` | The re-read record differs from the proposal |
-| `LIBRARY_FORMAT_MISSING` | A stored format file is missing |
-| `LIBRARY_DUPLICATE` | Two books share a format hash |
+| Code                        | Condition                                                                                                                               |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIBRARY_OUTSIDE_ROOT`      | A format path resolves outside the library root                                                                                         |
+| `LIBRARY_MANIFEST_STALE`    | The library changed since the snapshot, or a re-pin failed                                                                              |
+| `LIBRARY_DB_LOCKED`         | `calibre-server` or the GUI holds the database, or service consent is unavailable                                                       |
+| `LIBRARY_NOT_FOUND`         | Book, finding, or file not found. The manifest or snapshot file is missing                                                              |
+| `LIBRARY_INVALID_INPUT`     | Manifest or snapshot has unreadable JSON, an unsupported `schema_version`, or a malformed structure                                     |
+| `LIBRARY_INVALID_ARGS`      | Invalid apply selection, such as `--all` with `--id` or signature invalidation without explicit finding IDs                             |
+| `LIBRARY_CALIBREDB_FAILED`  | `calibredb` could not run or returned a failure outside `check_library`                                                                 |
+| `LIBRARY_BATCH_FAILED`      | One or more findings failed during a batch apply                                                                                        |
+| `LIBRARY_CALIBREDB_MISSING` | `calibredb` is not available for a metadata or cover write                                                                              |
+| `LIBRARY_CHECK_FAILED`      | `calibredb check_library` reported errors, a `calibredb` field key or value contains a comma or colon, or an unreadable PDF was flagged |
+| `LIBRARY_VERIFY_FAILED`     | The re-read record differs from the proposal                                                                                            |
+| `LIBRARY_FORMAT_MISSING`    | A stored format file is missing                                                                                                         |
+| `LIBRARY_DUPLICATE`         | Two books share a format hash                                                                                                           |

@@ -48,15 +48,15 @@ The command only reads the PDF. Indirect objects in each page's `/Annots` array 
 }
 ```
 
-- `annotations` contains one record per annotation, ordered by page and then by position in the page's `/Annots` array
-- `page` is the 1-based page number
-- `rect` is the annotation rectangle in PDF units, or `null` when it is malformed
-- `contents` is the `/Contents` text, or `null` when absent
-- `author` is the `/T` entry, or `null` when absent
-- `name` is the `/NM` entry, or `null` when absent
-- `flags` is the `/F` bit field. Flag 2 marks a hidden annotation, for example
-- `is_widget` marks form field widgets, which are excluded unless `--include-widgets` is given
-- `relation` describes the `/Popup` or `/IRT` target, recording its type, object reference, subtype, and name, or is `null` when the annotation has no relation
-- `warnings` lists skipped entries, such as an `/Annots` value that is not an array or an entry without a subtype
+- `annotations` contains one record per annotation, ordered by page and then by position in the page's `/Annots` array.
+- `page` is the 1-based page number.
+- `rect` is the annotation rectangle in PDF units, or `null` when it is malformed.
+- `contents` is the `/Contents` text, or `null` when absent.
+- `author` is the `/T` entry, or `null` when absent.
+- `name` is the `/NM` entry, or `null` when absent.
+- `flags` is the `/F` bit field. Flag 2 marks a hidden annotation, for example.
+- `is_widget` marks form field widgets, which are excluded unless `--include-widgets` is given.
+- `relation` describes the `/Popup` or `/IRT` target, recording its type, object reference, subtype, and name, or is `null` when the annotation has no relation.
+- `warnings` lists skipped entries, such as an `/Annots` value that is not an array or an entry without a subtype.
 
 Text output prints one line per annotation with its subtype and recorded fields.

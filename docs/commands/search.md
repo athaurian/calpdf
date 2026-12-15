@@ -59,11 +59,11 @@ Page text is extracted with `pdftotext`, so `poppler` must be on `PATH`. A scann
 }
 ```
 
-- `matches` contains one record per match, ordered by page and then by `start`
-- `page` is the 1-based page number, and `start` and `end` are character offsets in the collapsed page text
-- `text` is the matched text and `context` is the surrounding snippet
-- `truncated` is `true` when the document has more matches than the `--max-results` limit
-- `warnings` reports a missing text layer, with a hint to run `ocr`
+- `matches` contains one record per match, ordered by page and then by `start`.
+- `page` is the 1-based page number, and `start` and `end` are character offsets in the collapsed page text.
+- `text` is the matched text and `context` is the surrounding snippet.
+- `truncated` is `true` when the document has more matches than the `--max-results` limit.
+- `warnings` reports a missing text layer, with a hint to run `ocr`.
 
 Text output prints `p. N [start-end]` for each match, followed by its context line.
 

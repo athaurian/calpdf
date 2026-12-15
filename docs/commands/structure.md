@@ -45,14 +45,14 @@ Malformed entries are skipped and reported in `warnings`.
 }
 ```
 
-- `entries` is in structure tree order, depth first
+- `entries` is in structure tree order, depth first.
 - `page` is the 1-based page number from `/Pg`, inherited from the parent
-  element when the element has none, or `null` when it cannot be resolved
-- `role` is the `/S` role name without the leading slash
+  element when the element has none, or `null` when it cannot be resolved.
+- `role` is the `/S` role name without the leading slash.
 - `alt` is `/Alt` and `actual_text` is `/ActualText`, each `null` when absent or
-  empty
-- `tagged` is `false` when the document has no usable `/StructTreeRoot`
-- `warnings` lists skipped kids, cycles, and truncation at the depth limit
+  empty.
+- `tagged` is `false` when the document has no usable `/StructTreeRoot`.
+- `warnings` lists skipped kids, cycles, and truncation at the depth limit.
 
 Text output prints one line per entry with its page, role, and any alt or
 actual text.

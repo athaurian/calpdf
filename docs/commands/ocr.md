@@ -105,9 +105,8 @@ interleaved.
 
 A vertical cut separates columns and a horizontal cut separates stacked bands.
 The algorithm cuts at the widest gap, and a vertical cut takes precedence on
-ties so a column gutter is preferred. Table rows join their cells with ` | `.
-Single-line blocks use page segmentation mode 7 and multi-line blocks use mode
-6. `--psm` sets the mode for the first full-page pass, and both `--psm` and
+ties so a column gutter is preferred. Table rows join their cells with a pipe surrounded by spaces.
+Single-line blocks use page segmentation mode 7 and multi-line blocks use mode 6. `--psm` sets the mode for the first full-page pass, and both `--psm` and
 `--oem` apply to every Tesseract call.
 
 Layout-aware OCR is text-only. It refuses `--pdf-output`, `--in-place`,
@@ -141,7 +140,7 @@ page, a reversed range or a page past the document is rejected with
 | `--deskew`                    | off     | Deskew pages before OCR                                                                                                                                 |
 | `--rotate-pages`              | off     | Detect and correct page orientation                                                                                                                     |
 | `--clean`                     | off     | Clean scanning noise before OCR                                                                                                                         |
-| `--ocr-images`                | off     | OCR images embedded in the selected pages, reported in `image_text`                                                                                      |
+| `--ocr-images`                | off     | OCR images embedded in the selected pages, reported in `image_text`                                                                                     |
 | `--min-text-chars INTEGER`    | `0`     | In `skip` mode, re-OCR pages whose text is shorter than this                                                                                            |
 | `--remove-background`         | off     | Remove gray or color backgrounds                                                                                                                        |
 | `--invalidate-signatures`     | off     | OCR a signed PDF anyway, invalidating the signature                                                                                                     |
@@ -185,23 +184,23 @@ abridged in the example below.
 - `source` is `text` when the existing layer was kept, `ocr` when OCR produced
   text, and `ocr-empty` when OCR ran but found nothing. In `redo` mode every
   selected page is reported as `ocr` or `ocr-empty`, because it is re-processed
-  even when the text is unchanged
-- `ocr_pages` lists pages marked `ocr` or `ocr-empty`
-- `skipped_pages` lists the remaining pages, including pages outside `--pages`
+  even when the text is unchanged.
+- `ocr_pages` lists pages marked `ocr` or `ocr-empty`.
+- `skipped_pages` lists the remaining pages, including pages outside `--pages`.
 - `image_text` lists embedded-image OCR results with `page`, `bbox` and `text`,
-  and `image_ocr_pages` lists their pages. Both appear only with `--ocr-images`
-- `output` is the written PDF path, or `null` in text-only mode
+  and `image_ocr_pages` lists their pages. Both appear only with `--ocr-images`.
+- `output` is the written PDF path, or `null` in text-only mode.
 - `in_place` is `true` when the input was rewritten, and `backup` is then the
-  `.bak` path
+  `.bak` path.
 - `warnings` carries non-fatal notes such as a tagged input or an existing
-  backup that was kept
-- `lang` is kept for compatibility and equals `language`
+  backup that was kept.
+- `lang` is kept for compatibility and equals `language`.
 - In region mode, `bbox` echoes the requested rectangle, `mode` is `region`,
   `backend` is `tesseract`, and `page_text` keeps one record per page with only
-  the selected page carrying the region text
+  the selected page carrying the region text.
 - In layout-aware mode, `mode` echoes the requested `skip`, `redo`, or `force`,
   `backend` is `tesseract`, `layout_aware` is `true`, the `psm`/`oem` engine
-  options are echoed, and each OCRed page entry carries `region_count`
+  options are echoed, and each OCRed page entry carries `region_count`.
 
 Text output prints each page under a `===== page N (source) =====` marker. In
 region mode it prints the bbox and the region text instead.
@@ -218,16 +217,16 @@ signature. Pass `--invalidate-signatures` to proceed anyway.
 
 ## Errors
 
-| Code          | Condition                                                               |
-| :------------ | :---------------------------------------------------------------------- |
-| `CALPDF-E001` | Input file missing                                                      |
-| `CALPDF-E002` | Invalid page range, bbox, or argument                                   |
-| `CALPDF-E003` | Unreadable or zero-page PDF                                             |
-| `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt`                 |
-| `CALPDF-E005` | A required tool is missing, such as `ocrmypdf`, `tesseract`, `pdftotext`, or `pdftoppm` |
+| Code          | Condition                                                                                           |
+| :------------ | :-------------------------------------------------------------------------------------------------- |
+| `CALPDF-E001` | Input file missing                                                                                  |
+| `CALPDF-E002` | Invalid page range, bbox, or argument                                                               |
+| `CALPDF-E003` | Unreadable or zero-page PDF                                                                         |
+| `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt`                                             |
+| `CALPDF-E005` | A required tool is missing, such as `ocrmypdf`, `tesseract`, `pdftotext`, or `pdftoppm`             |
 | `CALPDF-E006` | Missing language data or a non-zero `ocrmypdf`, `pdftoppm`, or `tesseract` exit, with a stderr tail |
-| `CALPDF-E007` | Signed input, insufficient disk space, or a failed write                |
-| `CALPDF-E009` | Timeout. The process group is killed and nothing is written             |
+| `CALPDF-E007` | Signed input, insufficient disk space, or a failed write                                            |
+| `CALPDF-E009` | Timeout. The process group is killed and nothing is written                                         |
 
 ## Related
 
