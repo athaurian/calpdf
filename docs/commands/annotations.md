@@ -23,7 +23,7 @@ The command only reads the PDF. Indirect objects in each page's `/Annots` array 
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "book.pdf",
   "pages": 320,
   "annotations": [
@@ -35,7 +35,7 @@ The command only reads the PDF. Indirect objects in each page's `/Annots` array 
       "author": "Alice",
       "name": "note-1",
       "flags": 2,
-      "isWidget": false,
+      "is_widget": false,
       "relation": {
         "type": "popup",
         "object": "18 0 R",
@@ -55,7 +55,7 @@ The command only reads the PDF. Indirect objects in each page's `/Annots` array 
 - `author` is the `/T` entry, or `null` when absent
 - `name` is the `/NM` entry, or `null` when absent
 - `flags` is the `/F` bit field. Flag 2 marks a hidden annotation, for example
-- `isWidget` marks form field widgets, which are excluded unless `--include-widgets` is given
+- `is_widget` marks form field widgets, which are excluded unless `--include-widgets` is given
 - `relation` describes the `/Popup` or `/IRT` target, recording its type, object reference, subtype, and name, or is `null` when the annotation has no relation
 - `warnings` lists skipped entries, such as an `/Annots` value that is not an array or an entry without a subtype
 

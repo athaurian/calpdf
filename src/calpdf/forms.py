@@ -285,9 +285,9 @@ def _record(
         "name": full_name,
         "type": _field_type(field_type, flags),
         "value": _plain(value),
-        "defaultValue": _plain(default),
+        "default_value": _plain(default),
         "options": _field_options(field_type, flags, options, widgets),
-        "readOnly": read_only,
+        "read_only": read_only,
         "required": bool(flags & _FF_REQUIRED),
         "page": pages[0] if pages else None,
         "kids": kids,
@@ -441,7 +441,7 @@ def read_form_fields(input_pdf: Path, password: str | None = None) -> dict[str, 
             )
         records = _read_field_records(pdf)
         payload: dict[str, Any] = {
-            "schemaVersion": _SCHEMA_VERSION,
+            "schema_version": _SCHEMA_VERSION,
             "file": str(input_pdf.expanduser().resolve()),
             "pages": len(pdf.pages),
             "xfa": _has_xfa(pdf),
@@ -834,7 +834,7 @@ def fill_form_data(
         skipped: list[dict[str, str]] = []
         warnings: list[str] = []
         for name, value in normalized.items():
-            if grouped[name][0]["readOnly"]:
+            if grouped[name][0]["read_only"]:
                 skipped.append({"name": name, "reason": "read-only"})
                 warnings.append(f"Field '{name}' is read-only and was skipped.")
                 continue
@@ -917,13 +917,13 @@ def fill_form_data(
 
         backup = _write_output(target, data_bytes, target_in_place, expected=expected)
         return {
-            "schemaVersion": _SCHEMA_VERSION,
+            "schema_version": _SCHEMA_VERSION,
             "file": str(input_pdf.expanduser().resolve()),
             "applied": applied,
             "skipped": skipped,
             "warnings": warnings,
             "output": str(target.expanduser().resolve()),
-            "inPlace": target_in_place,
+            "in_place": target_in_place,
             "backup": str(backup) if backup is not None else None,
             "flattened": flatten,
             "encrypted": encrypted,
@@ -958,7 +958,7 @@ def _render_fields_text(payload: dict[str, Any]) -> None:
         return
     for field in fields:
         tags = []
-        if field["readOnly"]:
+        if field["read_only"]:
             tags.append("read-only")
         if field["required"]:
             tags.append("required")
@@ -967,8 +967,8 @@ def _render_fields_text(payload: dict[str, Any]) -> None:
         output.info(f"{field['name'] or '(unnamed)'}: {field['type']} ({page}){suffix}")
         if field["value"] is not None:
             output.detail(f"  value: {field['value']}")
-        if field["defaultValue"] is not None:
-            output.detail(f"  default: {field['defaultValue']}")
+        if field["default_value"] is not None:
+            output.detail(f"  default: {field['default_value']}")
         if field["options"]:
             output.detail(f"  options: {field['options']}")
         for kid in field["kids"]:

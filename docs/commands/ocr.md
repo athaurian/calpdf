@@ -141,7 +141,7 @@ page, a reversed range or a page past the document is rejected with
 | `--deskew`                    | off     | Deskew pages before OCR                                                                                                                                 |
 | `--rotate-pages`              | off     | Detect and correct page orientation                                                                                                                     |
 | `--clean`                     | off     | Clean scanning noise before OCR                                                                                                                         |
-| `--ocr-images`                | off     | OCR images embedded in the selected pages, reported in `imageText`                                                                                      |
+| `--ocr-images`                | off     | OCR images embedded in the selected pages, reported in `image_text`                                                                                      |
 | `--min-text-chars INTEGER`    | `0`     | In `skip` mode, re-OCR pages whose text is shorter than this                                                                                            |
 | `--remove-background`         | off     | Remove gray or color backgrounds                                                                                                                        |
 | `--invalidate-signatures`     | off     | OCR a signed PDF anyway, invalidating the signature                                                                                                     |
@@ -155,28 +155,28 @@ input path is treated as an in-place write.
 
 ## Output
 
-JSON output has one record per page, in page order. The `pageText` list is
+JSON output has one record per page, in page order. The `page_text` list is
 abridged in the example below.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "mixed.pdf",
   "pages": 3,
   "backend": "ocrmypdf",
-  "backendVersion": "17.15.1",
+  "backend_version": "17.15.1",
   "language": "eng",
   "lang": "eng",
   "mode": "skip",
   "dpi": 300,
-  "ocrPages": [2, 3],
-  "skippedPages": [1],
-  "pageText": [
+  "ocr_pages": [2, 3],
+  "skipped_pages": [1],
+  "page_text": [
     { "page": 1, "source": "text", "text": "Already has a text layer" },
     { "page": 2, "source": "ocr", "text": "Scanned page text" }
   ],
   "output": null,
-  "inPlace": false,
+  "in_place": false,
   "backup": null,
   "warnings": []
 }
@@ -186,22 +186,22 @@ abridged in the example below.
   text, and `ocr-empty` when OCR ran but found nothing. In `redo` mode every
   selected page is reported as `ocr` or `ocr-empty`, because it is re-processed
   even when the text is unchanged
-- `ocrPages` lists pages marked `ocr` or `ocr-empty`
-- `skippedPages` lists the remaining pages, including pages outside `--pages`
-- `imageText` lists embedded-image OCR results with `page`, `bbox` and `text`,
-  and `imageOcrPages` lists their pages. Both appear only with `--ocr-images`
+- `ocr_pages` lists pages marked `ocr` or `ocr-empty`
+- `skipped_pages` lists the remaining pages, including pages outside `--pages`
+- `image_text` lists embedded-image OCR results with `page`, `bbox` and `text`,
+  and `image_ocr_pages` lists their pages. Both appear only with `--ocr-images`
 - `output` is the written PDF path, or `null` in text-only mode
-- `inPlace` is `true` when the input was rewritten, and `backup` is then the
+- `in_place` is `true` when the input was rewritten, and `backup` is then the
   `.bak` path
 - `warnings` carries non-fatal notes such as a tagged input or an existing
   backup that was kept
 - `lang` is kept for compatibility and equals `language`
 - In region mode, `bbox` echoes the requested rectangle, `mode` is `region`,
-  `backend` is `tesseract`, and `pageText` keeps one record per page with only
+  `backend` is `tesseract`, and `page_text` keeps one record per page with only
   the selected page carrying the region text
 - In layout-aware mode, `mode` echoes the requested `skip`, `redo`, or `force`,
-  `backend` is `tesseract`, `layoutAware` is `true`, the `psm`/`oem` engine
-  options are echoed, and each OCRed page entry carries `regionCount`
+  `backend` is `tesseract`, `layout_aware` is `true`, the `psm`/`oem` engine
+  options are echoed, and each OCRed page entry carries `region_count`
 
 Text output prints each page under a `===== page N (source) =====` marker. In
 region mode it prints the bbox and the region text instead.

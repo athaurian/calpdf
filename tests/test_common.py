@@ -185,7 +185,7 @@ class TestAtomicWrite:
         target = tmp_path / "out.bin"
         target.write_bytes(b"old")
         target.chmod(0o644)
-        seen = {}
+        seen: dict[str, object] = {}
 
         def writer(temp: Path) -> None:
             seen["parent"] = temp.parent
@@ -201,7 +201,7 @@ class TestAtomicWrite:
 
     def test_new_target_gets_private_mode(self, tmp_path: Path):
         target = tmp_path / "new.bin"
-        seen = {}
+        seen: dict[str, int] = {}
 
         def writer(temp: Path) -> None:
             seen["mode"] = temp.stat().st_mode & 0o777

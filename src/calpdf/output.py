@@ -141,7 +141,7 @@ def _build_tree_nodes(
 ) -> None:
     for entry in entries:
         title = entry.get("title", "")
-        page = entry.get("pageNumber")
+        page = entry.get("page_number")
         label = f"{title}  [dim](p. {page})[/dim]" if page else title
         branch = tree.add(label)
         children = entry.get("children", [])

@@ -225,7 +225,7 @@ class TestOptimizeCLI:
             {
                 "/Type": pikepdf.Name("/OutputIntent"),
                 "/S": pikepdf.Name("/GTS_PDFX"),
-                "/OutputConditionIdentifier": "sRGB",
+                "/OutputConditionIdentifier": "s_r_g_b",
                 "/DestOutputProfile": icc,
             }
         )

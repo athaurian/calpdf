@@ -61,7 +61,7 @@ def read_page_text(input_pdf: Path, page_count: int) -> list[str]:
         raise CalpdfError(
             f"pdftotext failed: {proc.stderr.strip()[:200]}",
             ErrorCode.TOOL_FAILED,
-            {"tool": "pdftotext", "exitCode": proc.returncode},
+            {"tool": "pdftotext", "exit_code": proc.returncode},
         )
     pages = proc.stdout.split("\f")[:page_count]
     pages.extend([""] * (page_count - len(pages)))
@@ -183,15 +183,15 @@ def collect_search(
         warnings.append("No text layer found. Run 'calpdf ocr' first.")
 
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "query": query,
         "options": {
             "regex": use_regex,
-            "caseSensitive": case_sensitive,
+            "case_sensitive": case_sensitive,
             "pages": pages,
             "context": context,
-            "maxResults": max_results,
+            "max_results": max_results,
         },
         "matches": matches,
         "truncated": truncated,

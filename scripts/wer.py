@@ -393,11 +393,11 @@ def _rate_summary(
     words = word_error_rate(reference, hypothesis)
     chars = char_error_rate(reference, hypothesis)
     summary: dict[str, Any] = {
-        "referenceWords": words.reference_units,
-        "wordEdits": words.edits,
+        "reference_words": words.reference_units,
+        "word_edits": words.edits,
         "wer": words.rate,
-        "referenceChars": chars.reference_units,
-        "charEdits": chars.edits,
+        "reference_chars": chars.reference_units,
+        "char_edits": chars.edits,
         "cer": chars.rate,
     }
     if lines is not None:
@@ -488,7 +488,7 @@ def structure_text(pdf: Path, calpdf: str) -> dict[int, list[str]]:
         page = entry.get("page")
         if page is None:
             continue
-        for value in (entry.get("alt"), entry.get("actualText")):
+        for value in (entry.get("alt"), entry.get("actual_text")):
             if value:
                 by_page.setdefault(int(page), []).append(value)
     return by_page
@@ -524,7 +524,7 @@ def ocr_text(
     report = json.loads(_run_command(cmd))
     return {
         int(entry["page"]): entry.get("text", "")
-        for entry in report.get("pageText", [])
+        for entry in report.get("page_text", [])
         if entry.get("source") in ("ocr", "ocr-empty")
     }
 
@@ -652,8 +652,8 @@ def _rate_row(
     row: dict[str, Any] = {
         "page": page,
         **_rate_summary(reference, hypothesis),
-        "hypothesisWords": len(hypothesis.split()),
-        "hypothesisChars": len(hypothesis),
+        "hypothesis_words": len(hypothesis.split()),
+        "hypothesis_chars": len(hypothesis),
         "buckets": _bucket_rates(reference_lines, hypothesis_lines),
     }
     if include_text:
@@ -670,15 +670,15 @@ def _bucket_summary(
         rows = [row[name] for row in bucket_rows]
         summary[name] = {
             "lines": sum(row.get("lines", 0) for row in rows),
-            "referenceWords": sum(row["referenceWords"] for row in rows),
-            "wordEdits": sum(row["wordEdits"] for row in rows),
+            "reference_words": sum(row["reference_words"] for row in rows),
+            "word_edits": sum(row["word_edits"] for row in rows),
             "wer": aggregate_error_rate(
-                ErrorRate(row["wordEdits"], row["referenceWords"]) for row in rows
+                ErrorRate(row["word_edits"], row["reference_words"]) for row in rows
             ),
-            "referenceChars": sum(row["referenceChars"] for row in rows),
-            "charEdits": sum(row["charEdits"] for row in rows),
+            "reference_chars": sum(row["reference_chars"] for row in rows),
+            "char_edits": sum(row["char_edits"] for row in rows),
             "cer": aggregate_error_rate(
-                ErrorRate(row["charEdits"], row["referenceChars"]) for row in rows
+                ErrorRate(row["char_edits"], row["reference_chars"]) for row in rows
             ),
         }
     return summary
@@ -686,25 +686,25 @@ def _bucket_summary(
 
 def _document_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     word_rates = [
-        ErrorRate(row["wordEdits"], row["referenceWords"])
+        ErrorRate(row["word_edits"], row["reference_words"])
         for row in rows
-        if row["referenceWords"]
+        if row["reference_words"]
     ]
     char_rates = [
-        ErrorRate(row["charEdits"], row["referenceChars"])
+        ErrorRate(row["char_edits"], row["reference_chars"])
         for row in rows
-        if row["referenceChars"]
+        if row["reference_chars"]
     ]
     return {
         "pages": len(rows),
-        "measuredPages": len(word_rates),
-        "referenceWords": sum(row.reference_units for row in word_rates),
-        "wordEdits": sum(row.edits for row in word_rates),
+        "measured_pages": len(word_rates),
+        "reference_words": sum(row.reference_units for row in word_rates),
+        "word_edits": sum(row.edits for row in word_rates),
         "wer": aggregate_error_rate(word_rates),
-        "referenceChars": sum(row.reference_units for row in char_rates),
-        "charEdits": sum(row.edits for row in char_rates),
+        "reference_chars": sum(row.reference_units for row in char_rates),
+        "char_edits": sum(row.edits for row in char_rates),
         "cer": aggregate_error_rate(char_rates),
-        "meanPageWer": (
+        "mean_page_wer": (
             sum(row.rate for row in word_rates if row.rate is not None)
             / len(word_rates)
             if word_rates
@@ -804,28 +804,28 @@ def compare(args: argparse.Namespace) -> dict[str, Any]:
         joined = ", ".join(map(str, skipped))
         warnings.append(f"Pages without reference text were skipped: {joined}.")
     return {
-        "schemaVersion": 2,
+        "schema_version": 2,
         "command": "compare",
         "name": args.name or args.pdf.stem,
         "pdf": str(args.pdf),
-        "referencePdf": str(reference_pdf),
+        "reference_pdf": str(reference_pdf),
         "gold": args.gold,
         "hypothesis": hypothesis_kind,
         "rendered": args.render,
         "measurement": measurement,
-        "measurementNote": measurement_note,
-        "pageSpec": args.pages,
+        "measurement_note": measurement_note,
+        "page_spec": args.pages,
         "normalization": asdict(norm),
-        "normalizationLabel": norm.label(),
-        "runningLines": {
+        "normalization_label": norm.label(),
+        "running_lines": {
             "enabled": not args.keep_running_lines,
-            "removedReference": removed_reference,
-            "removedHypothesis": removed_hypothesis,
+            "removed_reference": removed_reference,
+            "removed_hypothesis": removed_hypothesis,
         },
-        "bucketThreshold": MATH_DENSITY_THRESHOLD,
+        "bucket_threshold": MATH_DENSITY_THRESHOLD,
         "pages": rows,
         "document": _document_summary(rows),
-        "skippedPages": skipped,
+        "skipped_pages": skipped,
         "warnings": warnings,
     }
 
@@ -940,15 +940,15 @@ def _toc_title_metrics(
     return {
         "titles": titles_total,
         "edits": edits_total,
-        "referenceUnits": units,
+        "reference_units": units,
         "wer": edits_total / units if units else None,
-        "charEdits": char_edits_total,
-        "referenceChars": char_units,
+        "char_edits": char_edits_total,
+        "reference_chars": char_units,
         "cer": char_edits_total / char_units if char_units else None,
         "recovered": recovered,
-        "recoveredRate": recovered / titles_total if titles_total else None,
+        "recovered_rate": recovered / titles_total if titles_total else None,
         "normalization": asdict(title_norm),
-        "windowPages": window,
+        "window_pages": window,
     }
 
 
@@ -961,7 +961,7 @@ def _book_entry(
     entry: dict[str, Any] = {
         "book": pdf.name,
         "bookid": pdf.stem,
-        "sizeBytes": pdf.stat().st_size,
+        "size_bytes": pdf.stat().st_size,
     }
     try:
         pages = text_layer(pdf)
@@ -978,10 +978,10 @@ def _book_entry(
     removed_reference: list[str] = []
     if not args.keep_running_lines:
         reference_lines, removed_reference = strip_running_lines(reference_lines)
-    entry["runningLinesRemoved"] = removed_reference
+    entry["running_lines_removed"] = removed_reference
     measured = [page for page in positions if reference_lines.get(page)]
-    entry["selectedPages"] = positions
-    entry["emptySelectedPages"] = [page for page in positions if page not in measured]
+    entry["selected_pages"] = positions
+    entry["empty_selected_pages"] = [page for page in positions if page not in measured]
     if not measured:
         entry["status"] = "skipped-no-text-layer"
     else:
@@ -1003,7 +1003,7 @@ def _book_entry(
         removed_hypothesis: list[str] = []
         if not args.keep_running_lines:
             hypothesis_lines, removed_hypothesis = strip_running_lines(hypothesis_lines)
-        entry["runningLinesRemovedHypothesis"] = removed_hypothesis
+        entry["running_lines_removed_hypothesis"] = removed_hypothesis
         rows = [
             _rate_row(
                 page,
@@ -1017,18 +1017,18 @@ def _book_entry(
         entry.update(
             {
                 "status": "measured",
-                "measuredPages": measured,
-                "pageRows": rows,
+                "measured_pages": measured,
+                "page_rows": rows,
                 "wer": summary["wer"],
                 "cer": summary["cer"],
-                "referenceWords": summary["referenceWords"],
-                "referenceChars": summary["referenceChars"],
+                "reference_words": summary["reference_words"],
+                "reference_chars": summary["reference_chars"],
                 "buckets": summary["buckets"],
             }
         )
     titles = groundtruth.get(pdf.stem)
     if titles:
-        entry["tocTitles"] = _toc_title_metrics(pdf, titles, norm, args.toc_window)
+        entry["toc_titles"] = _toc_title_metrics(pdf, titles, norm, args.toc_window)
     return entry
 
 
@@ -1058,86 +1058,86 @@ def icdar(args: argparse.Namespace) -> dict[str, Any]:
 
     wer_values = [entry["wer"] for entry in measured if entry["wer"] is not None]
     cer_values = [entry["cer"] for entry in measured if entry["cer"] is not None]
-    toc_entries = [entry["tocTitles"] for entry in measured if "tocTitles" in entry]
-    toc_units = sum(entry["referenceUnits"] for entry in toc_entries)
-    toc_char_units = sum(entry["referenceChars"] for entry in toc_entries)
-    page_rows = [row for entry in measured for row in entry["pageRows"]]
+    toc_entries = [entry["toc_titles"] for entry in measured if "toc_titles" in entry]
+    toc_units = sum(entry["reference_units"] for entry in toc_entries)
+    toc_char_units = sum(entry["reference_chars"] for entry in toc_entries)
+    page_rows = [row for entry in measured for row in entry["page_rows"]]
     micro_wer = aggregate_error_rate(
-        ErrorRate(row["wordEdits"], row["referenceWords"]) for row in page_rows
+        ErrorRate(row["word_edits"], row["reference_words"]) for row in page_rows
     )
     micro_cer = aggregate_error_rate(
-        ErrorRate(row["charEdits"], row["referenceChars"]) for row in page_rows
+        ErrorRate(row["char_edits"], row["reference_chars"]) for row in page_rows
     )
     return {
-        "schemaVersion": 2,
+        "schema_version": 2,
         "command": "icdar",
         "measurement": "agreement",
-        "measurementNote": (
+        "measurement_note": (
             "The ICDAR text layer is Internet Archive OCR, so full-text WER and "
             "CER measure OCR-vs-OCR agreement, not accuracy."
         ),
         "corpus": str(corpus),
         "groundtruth": str(gt_path) if not args.no_toc_titles else None,
         "sampling": {
-            "sampleSize": args.sample,
+            "sample_size": args.sample,
             "strata": args.strata,
             "seed": args.seed,
             "order": "sha256(seed:filename) within contiguous file-size strata",
-            "pagesPerBook": args.pages_per_book,
-            "pageChoice": "evenly spaced interior pages",
+            "pages_per_book": args.pages_per_book,
+            "page_choice": "evenly spaced interior pages",
             "books": [
                 {
                     "book": pdf.name,
                     "bookid": pdf.stem,
-                    "sizeBytes": pdf.stat().st_size,
+                    "size_bytes": pdf.stat().st_size,
                 }
                 for pdf in sample
             ],
         },
         "normalization": asdict(norm),
-        "normalizationLabel": norm.label(),
-        "runningLines": {
+        "normalization_label": norm.label(),
+        "running_lines": {
             "enabled": not args.keep_running_lines,
-            "booksWithRemovals": sum(
+            "books_with_removals": sum(
                 1
                 for entry in entries
-                if entry.get("runningLinesRemoved")
-                or entry.get("runningLinesRemovedHypothesis")
+                if entry.get("running_lines_removed")
+                or entry.get("running_lines_removed_hypothesis")
             ),
         },
-        "bucketThreshold": MATH_DENSITY_THRESHOLD,
+        "bucket_threshold": MATH_DENSITY_THRESHOLD,
         "books": entries,
         "summary": {
-            "booksAvailable": len(pdfs),
-            "booksSampled": len(sample),
-            "booksMeasured": len(measured),
-            "booksSkippedNoTextLayer": len(skipped),
-            "booksErrored": len(errored),
-            "pagesMeasured": len(page_rows),
-            "pagesSelected": sum(
-                len(entry.get("selectedPages", [])) for entry in entries
+            "books_available": len(pdfs),
+            "books_sampled": len(sample),
+            "books_measured": len(measured),
+            "books_skipped_no_text_layer": len(skipped),
+            "books_errored": len(errored),
+            "pages_measured": len(page_rows),
+            "pages_selected": sum(
+                len(entry.get("selected_pages", [])) for entry in entries
             ),
-            "microWer": micro_wer,
-            "microCer": micro_cer,
-            "macroWer": _mean(wer_values),
-            "medianWer": sorted(wer_values)[len(wer_values) // 2]
+            "micro_wer": micro_wer,
+            "micro_cer": micro_cer,
+            "macro_wer": _mean(wer_values),
+            "median_wer": sorted(wer_values)[len(wer_values) // 2]
             if wer_values
             else None,
-            "macroCer": _mean(cer_values),
+            "macro_cer": _mean(cer_values),
             "buckets": _bucket_summary([row["buckets"] for row in page_rows]),
-            "tocBooksWithGroundtruth": len(toc_entries),
-            "tocTitles": sum(entry["titles"] for entry in toc_entries),
-            "tocTitleWer": (
+            "toc_books_with_groundtruth": len(toc_entries),
+            "toc_titles": sum(entry["titles"] for entry in toc_entries),
+            "toc_title_wer": (
                 sum(entry["edits"] for entry in toc_entries) / toc_units
                 if toc_units
                 else None
             ),
-            "tocTitleCer": (
-                sum(entry["charEdits"] for entry in toc_entries) / toc_char_units
+            "toc_title_cer": (
+                sum(entry["char_edits"] for entry in toc_entries) / toc_char_units
                 if toc_char_units
                 else None
             ),
-            "tocRecoveredRate": (
+            "toc_recovered_rate": (
                 sum(entry["recovered"] for entry in toc_entries)
                 / sum(entry["titles"] for entry in toc_entries)
                 if sum(entry["titles"] for entry in toc_entries)
@@ -1164,8 +1164,8 @@ def _bucket_table(buckets: dict[str, dict[str, Any]]) -> list[str]:
     for name, label in (("prose", "Prose"), ("math", "Math-heavy")):
         bucket = buckets[name]
         lines.append(
-            f"| {label} | {bucket.get('lines', 0)} | {bucket['referenceWords']} "
-            f"| {_format_rate(bucket['wer'])} | {bucket['referenceChars']} "
+            f"| {label} | {bucket.get('lines', 0)} | {bucket['reference_words']} "
+            f"| {_format_rate(bucket['wer'])} | {bucket['reference_chars']} "
             f"| {_format_rate(bucket['cer'])} |"
         )
     return lines
@@ -1180,24 +1180,24 @@ def render_compare_markdown(result: dict[str, Any]) -> str:
     lines = [
         f"### WER/CER ({result['measurement']}): {result['name']}",
         "",
-        f"- Reference: `{result['referencePdf']}` ({gold})",
+        f"- Reference: `{result['reference_pdf']}` ({gold})",
         f"- Hypothesis: {hypothesis}",
-        f"- Measures: {result['measurementNote']}",
-        f"- Pages: {result['pageSpec'] or 'all'}",
-        f"- Normalization: `{result['normalizationLabel']}`",
+        f"- Measures: {result['measurement_note']}",
+        f"- Pages: {result['page_spec'] or 'all'}",
+        f"- Normalization: `{result['normalization_label']}`",
         "",
         "| Page | Ref words | WER | Ref chars | CER |",
         "| ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in result["pages"]:
         lines.append(
-            f"| {row['page']} | {row['referenceWords']} | {_format_rate(row['wer'])} "
-            f"| {row['referenceChars']} | {_format_rate(row['cer'])} |"
+            f"| {row['page']} | {row['reference_words']} | {_format_rate(row['wer'])} "
+            f"| {row['reference_chars']} | {_format_rate(row['cer'])} |"
         )
     lines.append(
-        f"| **Document** | {document['referenceWords']} "
+        f"| **Document** | {document['reference_words']} "
         f"| {_format_rate(document['wer'])} "
-        f"| {document['referenceChars']} | {_format_rate(document['cer'])} |"
+        f"| {document['reference_chars']} | {_format_rate(document['cer'])} |"
     )
     lines += ["", *_bucket_table(document["buckets"])]
     if result["warnings"]:
@@ -1212,21 +1212,21 @@ def render_icdar_markdown(result: dict[str, Any]) -> str:
         "### WER/CER agreement: ICDAR book-structure sample",
         "",
         f"- Corpus: `{result['corpus']}`",
-        f"- Measures: {result['measurementNote']}",
-        f"- Sample: {sampling['sampleSize']} books over {sampling['strata']} "
+        f"- Measures: {result['measurement_note']}",
+        f"- Sample: {sampling['sample_size']} books over {sampling['strata']} "
         f"size strata, seed `{sampling['seed']}`, "
-        f"{sampling['pagesPerBook']} pages per book",
-        f"- Normalization: `{result['normalizationLabel']}`",
+        f"{sampling['pages_per_book']} pages per book",
+        f"- Normalization: `{result['normalization_label']}`",
         "",
         "| Book | MB | Pages | Measured | WER | CER "
         "| ToC titles | Title WER/CER | Recovered |",
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for entry in result["books"]:
-        size = entry["sizeBytes"] / (1024 * 1024)
-        toc = entry.get("tocTitles")
+        size = entry["size_bytes"] / (1024 * 1024)
+        toc = entry.get("toc_titles")
         status = entry["status"]
-        measured = len(entry["measuredPages"]) if status == "measured" else 0
+        measured = len(entry["measured_pages"]) if status == "measured" else 0
         title_rates = (
             f"{_format_rate(toc['wer'])} / {_format_rate(toc['cer'])}" if toc else "-"
         )
@@ -1236,26 +1236,28 @@ def render_icdar_markdown(result: dict[str, Any]) -> str:
             f"| {_format_rate(entry.get('cer'))} "
             f"| {toc['titles'] if toc else '-'} "
             f"| {title_rates} "
-            f"| {_format_rate(toc['recoveredRate']) if toc else '-'} |"
+            f"| {_format_rate(toc['recovered_rate']) if toc else '-'} |"
         )
     lines += [
         "",
         "| Metric | Value |",
         "| :--- | ---: |",
-        f"| Books sampled / measured / skipped / errored | {summary['booksSampled']} / "
-        f"{summary['booksMeasured']} / {summary['booksSkippedNoTextLayer']} / "
-        f"{summary['booksErrored']} |",
-        f"| Pages measured | {summary['pagesMeasured']} |",
-        f"| Micro WER | {_format_rate(summary['microWer'])} |",
-        f"| Macro WER (mean per book) | {_format_rate(summary['macroWer'])} |",
-        f"| Median book WER | {_format_rate(summary['medianWer'])} |",
-        f"| Micro CER | {_format_rate(summary['microCer'])} |",
-        f"| Macro CER (mean per book) | {_format_rate(summary['macroCer'])} |",
-        f"| ToC titles scored | {summary['tocTitles']} |",
-        f"| ToC title WER | {_format_rate(summary['tocTitleWer'])} |",
-        f"| ToC title CER | {_format_rate(summary['tocTitleCer'])} |",
+        "| Books sampled / measured / skipped / errored | "
+        f"{summary['books_sampled']} / "
+        f"{summary['books_measured']} / "
+        f"{summary['books_skipped_no_text_layer']} / "
+        f"{summary['books_errored']} |",
+        f"| Pages measured | {summary['pages_measured']} |",
+        f"| Micro WER | {_format_rate(summary['micro_wer'])} |",
+        f"| Macro WER (mean per book) | {_format_rate(summary['macro_wer'])} |",
+        f"| Median book WER | {_format_rate(summary['median_wer'])} |",
+        f"| Micro CER | {_format_rate(summary['micro_cer'])} |",
+        f"| Macro CER (mean per book) | {_format_rate(summary['macro_cer'])} |",
+        f"| ToC titles scored | {summary['toc_titles']} |",
+        f"| ToC title WER | {_format_rate(summary['toc_title_wer'])} |",
+        f"| ToC title CER | {_format_rate(summary['toc_title_cer'])} |",
         f"| ToC titles recovered (WER <= {RECOVERED_WER:.0%}) | "
-        f"{_format_rate(summary['tocRecoveredRate'])} |",
+        f"{_format_rate(summary['toc_recovered_rate'])} |",
         "",
         *_bucket_table(summary["buckets"]),
     ]

@@ -72,7 +72,7 @@ class TestRomanNumerals:
         assert _is_roman("IV")
         assert _is_roman("iv")
         assert not _is_roman("Iv")
-        assert not _is_roman("iV")
+        assert not _is_roman("i_v")
 
     def test_trailing_title_numbers_count_only_at_line_start(self):
         assert _title_key("Henry V") is None

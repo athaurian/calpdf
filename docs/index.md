@@ -27,8 +27,13 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | [`optimize`](commands/optimize.md)                                      | Compress, [linearize](glossary.md#linearization), and strip metadata and structure trees with `qpdf`                            |
 | [`restore`](commands/restore.md)                                        | Revert an [in-place edit](glossary.md#in-place-command) from its `.bak` file                                                    |
 | [`capabilities`](commands/capabilities.md)                              | Report the contract version, available commands, feature flags, and external tools                                             |
+| [`cascade`](commands/cascade.md)                                        | Extract a PDF through the staged cascade with per-page profiling, tier routing, caching, and a resumable ledger                 |
 | [`search`](commands/search.md)                                          | Search page text with literal or regular expression patterns                                                                   |
 | [`layout`](commands/layout.md)                                          | Report per-page layout geometry: character boxes, drawn rules, image boxes, and table cells                                    |
+| [`model`](commands/model.md)                                            | Build the canonical document model: typed blocks, reading order, and provenance                                                |
+| [`patch`](commands/corrections.md)                                      | Create, apply, and revert audited correction patches                                                                            |
+| [`review`](commands/corrections.md)                                     | Accept or reject patches, approve or reopen the document                                                                        |
+| [`library`](commands/library.md)                                        | Reconcile a Calibre library: scan, plan, apply, and report metadata, cover and ToC findings                                      |
 | [`structure`](commands/structure.md)                                    | Show a tagged PDF's structure tree text with role, page, `/Alt`, and `/ActualText`                                              |
 | [`annotations`](commands/annotations.md)                                | Inventory the annotations attached to PDF pages                                                                                |
 | [`extract-pages`](commands/pages.md#extract-pages)                      | Copy selected pages into a new PDF, in the order given                                                                          |

@@ -124,7 +124,7 @@ def test_collect_math_ocr_returns_latex(monkeypatch, sample_pdf_with_toc: Path):
     calls = _patch_success(monkeypatch)
     result = math_ocr.collect_math_ocr(sample_pdf_with_toc, 1, "60,50,400,100", dpi=150)
     assert result == {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(sample_pdf_with_toc),
         "page": 1,
         "pages": 5,

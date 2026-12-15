@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 
 from calpdf import enrich, linkrefs
 from calpdf.cli import app
+from calpdf.linkrefs import pipeline
 
 runner = CliRunner()
 
@@ -998,7 +999,7 @@ PAGE_TEXTS = [
 
 
 def _patch_extraction(monkeypatch) -> None:
-    monkeypatch.setattr(linkrefs, "_require_tools", lambda: None)
+    monkeypatch.setattr(pipeline, "_require_tools", lambda: None)
     monkeypatch.setattr(
         enrich, "read_page_text", lambda path, *args, **kwargs: list(PAGE_TEXTS)
     )
@@ -1116,7 +1117,7 @@ class TestLinkRefsCLI:
         result = runner.invoke(app, ["link-refs", str(source), "-o", str(out)])
         assert result.exit_code == 0, result.output
         report = json.loads(result.stdout)
-        assert report["schemaVersion"] == 1
+        assert report["schema_version"] == 1
         assert report["stats"]["detected"] == 2
         assert report["stats"]["resolved"] == 2
         assert report["stats"]["written"] == 2
@@ -1124,7 +1125,7 @@ class TestLinkRefsCLI:
 
     def test_missing_tools_is_reported(self, monkeypatch, tmp_path: Path):
         source = _make_pdf(tmp_path / "book.pdf", pages=5)
-        monkeypatch.setattr(linkrefs.shutil, "which", lambda name: None)
+        monkeypatch.setattr(pipeline.shutil, "which", lambda name: None)
         result = runner.invoke(app, ["link-refs", str(source), "--dry-run"])
         assert result.exit_code == 1
         assert "not found on PATH" in result.output
@@ -1152,15 +1153,15 @@ class TestLinkRefsCLI:
                 {
                     "file": str(input_pdf),
                     "pages": 3,
-                    "tocPages": [],
-                    "pageMapping": {"source": "none", "segments": []},
+                    "toc_pages": [],
+                    "page_mapping": {"source": "none", "segments": []},
                     "stats": {
                         "detected": 0,
                         "resolved": 0,
                         "dropped": 0,
-                        "droppedByReason": {},
+                        "dropped_by_reason": {},
                         "written": 0,
-                        "maxLinks": max_links,
+                        "max_links": max_links,
                     },
                     "links": [],
                     "warnings": [],
@@ -1168,7 +1169,7 @@ class TestLinkRefsCLI:
                 [],
             )
 
-        monkeypatch.setattr(linkrefs, "plan_links", fake_plan_links)
+        monkeypatch.setattr(pipeline, "plan_links", fake_plan_links)
         cache = tmp_path / "cache"
 
         result = runner.invoke(
@@ -1215,9 +1216,10 @@ class TestLinkRefsCLI:
 
         assert result.exit_code == 0, result.output
         report = json.loads(result.stdout)
-        assert report["stats"]["maxLinks"] == 0
+        assert report["stats"]["max_links"] == 0
         assert report["stats"]["resolved"] == 0
-        assert report["stats"]["droppedByReason"]["max-links"] == 2
+        assert report["stats"]["dropped_by_reason"]["max-links"] == 2
+        assert report["truncated"] is True
         assert report["links"] == []
 
     def test_non_positive_pages_is_rejected(self, sample_pdf: Path):

@@ -117,9 +117,9 @@ class TestCollectStructure:
         assert [entry["page"] for entry in result["entries"]] == [2, 1, 2]
         heading = result["entries"][1]
         assert heading["alt"] == "Heading alt"
-        assert heading["actualText"] == "Heading actual"
+        assert heading["actual_text"] == "Heading actual"
         assert result["entries"][2]["alt"] is None
-        assert result["entries"][2]["actualText"] is None
+        assert result["entries"][2]["actual_text"] is None
         assert result["warnings"] == []
 
     def test_untagged_pdf_reports_empty(self, tmp_path: Path):
@@ -201,16 +201,16 @@ class TestCollectStructure:
 
     def test_json_shape(self, tmp_path: Path):
         result = collect_structure(_tagged_pdf(tmp_path / "tagged.pdf"))
-        assert result["schemaVersion"] == 1
+        assert result["schema_version"] == 1
         assert set(result) == {
-            "schemaVersion",
+            "schema_version",
             "file",
             "pages",
             "tagged",
             "entries",
             "warnings",
         }
-        assert set(result["entries"][0]) == {"page", "role", "alt", "actualText"}
+        assert set(result["entries"][0]) == {"page", "role", "alt", "actual_text"}
 
     def test_missing_file_raises(self, tmp_path: Path):
         with pytest.raises(AppError, match="not found"):
@@ -228,7 +228,7 @@ class TestStructureCLI:
         result = runner.invoke(app, ["structure", str(pdf)])
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
-        assert data["schemaVersion"] == 1
+        assert data["schema_version"] == 1
         assert data["tagged"] is True
         assert data["entries"][1]["role"] == "H1"
 

@@ -185,7 +185,7 @@ def _extract_outline(
         page_num = resolve_page_number(item, pdf, page_map, maps)
         entry = {
             "title": item.title,
-            "pageNumber": page_num,
+            "page_number": page_num,
             "children": _extract_outline(item.children, pdf, page_map, maps),
         }
         result.append(entry)
@@ -249,22 +249,22 @@ def validate_toc_issues(
         elif not entry["title"].strip():
             add(f"{prefix}.title", "must not be empty")
 
-        if "pageNumber" not in entry:
-            add(prefix, "missing 'pageNumber'")
-        elif not isinstance(entry["pageNumber"], int):
+        if "page_number" not in entry:
+            add(prefix, "missing 'page_number'")
+        elif not isinstance(entry["page_number"], int):
             add(
-                f"{prefix}.pageNumber",
-                f"expected an integer, got {type(entry['pageNumber']).__name__}",
+                f"{prefix}.page_number",
+                f"expected an integer, got {type(entry['page_number']).__name__}",
             )
-        elif entry["pageNumber"] < 1:
+        elif entry["page_number"] < 1:
             add(
-                f"{prefix}.pageNumber",
-                f"must be >= 1, got {entry['pageNumber']}",
+                f"{prefix}.page_number",
+                f"must be >= 1, got {entry['page_number']}",
             )
-        elif entry["pageNumber"] > total_pages:
+        elif entry["page_number"] > total_pages:
             add(
-                f"{prefix}.pageNumber",
-                f"{entry['pageNumber']} exceeds total pages ({total_pages})",
+                f"{prefix}.page_number",
+                f"{entry['page_number']} exceeds total pages ({total_pages})",
             )
 
         if "children" not in entry:
@@ -307,7 +307,7 @@ def build_outline_items(
 ) -> list[pikepdf.OutlineItem]:
     items = []
     for entry in entries:
-        page_idx = entry["pageNumber"] - 1
+        page_idx = entry["page_number"] - 1
         page = pdf.pages[page_idx]
         dest = pikepdf.Array([page.obj, pikepdf.Name("/Fit")])
         item = pikepdf.OutlineItem(entry["title"], dest)
@@ -649,15 +649,15 @@ def apply_toc(
                 invalidate_signatures=invalidate_signatures,
             )
             payload = {
-                "schemaVersion": 1,
+                "schema_version": 1,
                 "file": str(input_pdf),
                 "output": str(out_file),
-                "inPlace": in_place,
+                "in_place": in_place,
                 "backup": str(backup_file) if in_place and backup_file else None,
                 "pages": total_pages,
                 "bookmarks": count,
                 "cleared": count == 0,
-                "dryRun": True,
+                "dry_run": True,
                 "warnings": [],
             }
             if fmt == ApplyFormat.json:
@@ -688,15 +688,15 @@ def apply_toc(
             invalidate_signatures=invalidate_signatures,
         )
         payload = {
-            "schemaVersion": 1,
+            "schema_version": 1,
             "file": str(input_pdf),
             "output": str(result.output_file),
-            "inPlace": result.in_place,
+            "in_place": result.in_place,
             "backup": str(result.backup_file) if result.backup_file else None,
             "pages": result.pages,
             "bookmarks": result.bookmarks,
             "cleared": result.bookmarks == 0,
-            "dryRun": False,
+            "dry_run": False,
             "warnings": [],
         }
         if fmt == ApplyFormat.json:

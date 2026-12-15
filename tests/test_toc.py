@@ -26,42 +26,42 @@ runner = CliRunner()
 class TestValidateToc:
     def test_valid(self):
         data = [
-            {"title": "Ch 1", "pageNumber": 1, "children": []},
+            {"title": "Ch 1", "page_number": 1, "children": []},
             {
                 "title": "Ch 2",
-                "pageNumber": 3,
-                "children": [{"title": "Sec 2.1", "pageNumber": 4, "children": []}],
+                "page_number": 3,
+                "children": [{"title": "Sec 2.1", "page_number": 4, "children": []}],
             },
         ]
         assert validate_toc(data, total_pages=10) == []
 
     def test_missing_title(self):
-        data = [{"pageNumber": 1, "children": []}]
+        data = [{"page_number": 1, "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any("title" in e for e in errors)
 
     def test_empty_title(self):
-        data = [{"title": "  ", "pageNumber": 1, "children": []}]
+        data = [{"title": "  ", "page_number": 1, "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any("empty" in e for e in errors)
 
     def test_missing_page_number(self):
         data = [{"title": "Ch", "children": []}]
         errors = validate_toc(data, total_pages=5)
-        assert any("pageNumber" in e for e in errors)
+        assert any("page_number" in e for e in errors)
 
     def test_page_number_zero(self):
-        data = [{"title": "Ch", "pageNumber": 0, "children": []}]
+        data = [{"title": "Ch", "page_number": 0, "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any(">= 1" in e for e in errors)
 
     def test_page_number_exceeds_total(self):
-        data = [{"title": "Ch", "pageNumber": 99, "children": []}]
+        data = [{"title": "Ch", "page_number": 99, "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any("exceeds" in e for e in errors)
 
     def test_missing_children(self):
-        data = [{"title": "Ch", "pageNumber": 1}]
+        data = [{"title": "Ch", "page_number": 1}]
         errors = validate_toc(data, total_pages=5)
         assert any("children" in e for e in errors)
 
@@ -70,7 +70,7 @@ class TestValidateToc:
         assert any("list" in e for e in errors)
 
     def test_page_number_wrong_type(self):
-        data = [{"title": "Ch", "pageNumber": "one", "children": []}]
+        data = [{"title": "Ch", "page_number": "one", "children": []}]
         errors = validate_toc(data, total_pages=5)
         assert any("integer" in e for e in errors)
 
@@ -78,18 +78,20 @@ class TestValidateToc:
         data: list[dict] = []
         node = data
         for index in range(10):
-            entry = {"title": f"Level {index}", "pageNumber": 1, "children": []}
+            children: list[dict] = []
+            entry = {"title": f"Level {index}", "page_number": 1, "children": children}
             node.append(entry)
-            node = entry["children"]
+            node = children
         assert validate_toc(data, total_pages=5) == []
 
     def test_depth_eleven_is_rejected(self):
         data: list[dict] = []
         node = data
         for index in range(11):
-            entry = {"title": f"Level {index}", "pageNumber": 1, "children": []}
+            children: list[dict] = []
+            entry = {"title": f"Level {index}", "page_number": 1, "children": children}
             node.append(entry)
-            node = entry["children"]
+            node = children
         errors = validate_toc(data, total_pages=5)
         assert any(
             "nesting depth 11 exceeds the maximum of 10" in error for error in errors
@@ -106,12 +108,12 @@ class TestExtractOutline:
 
         assert len(toc) == 2
         assert toc[0]["title"] == "Chapter 1"
-        assert toc[0]["pageNumber"] == 1
+        assert toc[0]["page_number"] == 1
         assert toc[1]["title"] == "Chapter 2"
-        assert toc[1]["pageNumber"] == 3
+        assert toc[1]["page_number"] == 3
         assert len(toc[1]["children"]) == 1
         assert toc[1]["children"][0]["title"] == "Section 2.1"
-        assert toc[1]["children"][0]["pageNumber"] == 4
+        assert toc[1]["children"][0]["page_number"] == 4
 
     def test_resolves_goto_action_named_dest(self, tmp_path: Path):
         pdf_path = tmp_path / "goto.pdf"
@@ -134,7 +136,7 @@ class TestExtractOutline:
             with pdf.open_outline() as outline:
                 toc = extract_outline(outline.root, pdf, page_map)
         assert toc[0]["title"] == "Jump"
-        assert toc[0]["pageNumber"] == 2
+        assert toc[0]["page_number"] == 2
 
 
 class TestNamedDestinations:
@@ -191,7 +193,7 @@ class TestNamedDestinations:
         pdf.close()
 
         toc = read_toc(pdf_path)
-        assert [(entry["title"], entry["pageNumber"]) for entry in toc] == [
+        assert [(entry["title"], entry["page_number"]) for entry in toc] == [
             ("Modern", 1),
             ("Nested", 3),
             ("Legacy", 4),
@@ -203,11 +205,11 @@ class TestNamedDestinations:
 class TestBuildOutlineItems:
     def test_builds_items(self, sample_pdf: Path):
         entries = [
-            {"title": "First", "pageNumber": 1, "children": []},
+            {"title": "First", "page_number": 1, "children": []},
             {
                 "title": "Second",
-                "pageNumber": 2,
-                "children": [{"title": "Sub", "pageNumber": 3, "children": []}],
+                "page_number": 2,
+                "children": [{"title": "Sub", "page_number": 3, "children": []}],
             },
         ]
         with pikepdf.open(sample_pdf) as pdf:
@@ -278,8 +280,8 @@ class TestExportTocCLI:
 class TestApplyTocCLI:
     def test_apply_in_place(self, sample_pdf: Path, tmp_path: Path):
         toc_data = [
-            {"title": "Intro", "pageNumber": 1, "children": []},
-            {"title": "Body", "pageNumber": 2, "children": []},
+            {"title": "Intro", "page_number": 1, "children": []},
+            {"title": "Body", "page_number": 2, "children": []},
         ]
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(json.dumps(toc_data))
@@ -299,11 +301,11 @@ class TestApplyTocCLI:
 
     def test_apply_reports_entry_count(self, sample_pdf: Path, tmp_path: Path):
         toc_data = [
-            {"title": "Intro", "pageNumber": 1, "children": []},
+            {"title": "Intro", "page_number": 1, "children": []},
             {
                 "title": "Body",
-                "pageNumber": 2,
-                "children": [{"title": "Detail", "pageNumber": 3, "children": []}],
+                "page_number": 2,
+                "children": [{"title": "Detail", "page_number": 3, "children": []}],
             },
         ]
         toc_file = tmp_path / "toc.json"
@@ -314,7 +316,7 @@ class TestApplyTocCLI:
         assert "3 bookmarks (2 top-level)." in result.output
 
     def test_apply_to_output(self, sample_pdf: Path, tmp_path: Path):
-        toc_data = [{"title": "Only", "pageNumber": 1, "children": []}]
+        toc_data = [{"title": "Only", "page_number": 1, "children": []}]
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(json.dumps(toc_data))
         out = tmp_path / "output.pdf"
@@ -341,7 +343,7 @@ class TestApplyTocCLI:
         assert "error:" in result.output.lower()
 
     def test_apply_invalid_toc_structure(self, sample_pdf: Path, tmp_path: Path):
-        toc_data = [{"title": "Ch", "pageNumber": 999, "children": []}]
+        toc_data = [{"title": "Ch", "page_number": 999, "children": []}]
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(json.dumps(toc_data))
         result = runner.invoke(app, ["apply-toc", str(sample_pdf), str(toc_file)])
@@ -352,11 +354,11 @@ class TestApplyTocCLI:
     ):
         before = sample_pdf.read_bytes()
         toc_data = [
-            {"title": "Intro", "pageNumber": 1, "children": []},
+            {"title": "Intro", "page_number": 1, "children": []},
             {
                 "title": "Body",
-                "pageNumber": 2,
-                "children": [{"title": "Detail", "pageNumber": 3, "children": []}],
+                "page_number": 2,
+                "children": [{"title": "Detail", "page_number": 3, "children": []}],
             },
         ]
         toc_file = tmp_path / "toc.json"
@@ -376,7 +378,7 @@ class TestApplyTocCLI:
     def test_dry_run_rejects_a_page_beyond_the_document(
         self, sample_pdf: Path, tmp_path: Path
     ):
-        toc_data = [{"title": "Too far", "pageNumber": 99, "children": []}]
+        toc_data = [{"title": "Too far", "page_number": 99, "children": []}]
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(json.dumps(toc_data))
 
@@ -385,7 +387,7 @@ class TestApplyTocCLI:
         )
 
         assert result.exit_code == 1
-        assert "root[0].pageNumber" in result.output
+        assert "root[0].page_number" in result.output
         assert "exceeds total pages" in result.output
 
     def test_empty_entries_clear_the_outline(
@@ -421,7 +423,7 @@ class TestApplyTocCLI:
     def test_refuses_existing_output(self, sample_pdf: Path, tmp_path: Path):
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(
-            json.dumps([{"title": "Intro", "pageNumber": 1, "children": []}])
+            json.dumps([{"title": "Intro", "page_number": 1, "children": []}])
         )
         out = tmp_path / "out.pdf"
         out.write_bytes(b"existing")
@@ -441,7 +443,7 @@ class TestApplyTocCLI:
     ):
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(
-            json.dumps([{"title": "Intro", "pageNumber": 1, "children": []}])
+            json.dumps([{"title": "Intro", "page_number": 1, "children": []}])
         )
         out = tmp_path / "out.pdf"
         out.write_bytes(b"existing")
@@ -459,14 +461,14 @@ class TestApplyTocCLI:
         )
 
         assert result.exit_code == 0, result.output
-        assert read_toc(out) == [{"title": "Intro", "pageNumber": 1, "children": []}]
+        assert read_toc(out) == [{"title": "Intro", "page_number": 1, "children": []}]
 
     def test_apply_rejects_depth_eleven(self, sample_pdf: Path, tmp_path: Path):
-        entry: dict = {"title": "Leaf", "pageNumber": 1, "children": []}
+        entry: dict = {"title": "Leaf", "page_number": 1, "children": []}
         for index in range(10):
             entry = {
                 "title": f"Level {index}",
-                "pageNumber": 1,
+                "page_number": 1,
                 "children": [entry],
             }
         toc_file = tmp_path / "toc.json"
@@ -482,7 +484,7 @@ class TestApplyTocCLI:
     ):
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(
-            json.dumps([{"title": "Too far", "pageNumber": 99, "children": []}])
+            json.dumps([{"title": "Too far", "page_number": 99, "children": []}])
         )
 
         result = runner.invoke(
@@ -492,9 +494,9 @@ class TestApplyTocCLI:
 
         assert result.exit_code == 1
         payload = json.loads(result.output.strip())
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 2
         assert payload["error"]["code"] == "CALPDF-E008"
-        assert payload["error"]["detail"]["path"] == "root[0].pageNumber"
+        assert payload["error"]["detail"]["path"] == "root[0].page_number"
         assert "exceeds total pages" in payload["error"]["message"]
 
     def test_json_errors_report_an_out_of_range_nested_child(
@@ -506,9 +508,9 @@ class TestApplyTocCLI:
                 [
                     {
                         "title": "Parent",
-                        "pageNumber": 1,
+                        "page_number": 1,
                         "children": [
-                            {"title": "Child", "pageNumber": 99, "children": []}
+                            {"title": "Child", "page_number": 99, "children": []}
                         ],
                     }
                 ]
@@ -523,9 +525,9 @@ class TestApplyTocCLI:
         assert result.exit_code == 1
         payload = json.loads(result.output.strip())
         assert payload["error"]["code"] == "CALPDF-E008"
-        assert payload["error"]["detail"]["path"] == "root[0].children[0].pageNumber"
+        assert payload["error"]["detail"]["path"] == "root[0].children[0].page_number"
         assert any(
-            "root[0].children[0].pageNumber" in message
+            "root[0].children[0].page_number" in message
             for message in payload["error"]["detail"]["errors"]
         )
 
@@ -554,7 +556,7 @@ class TestApplyTocCLI:
         assert len(roundtrip_toc) == len(original_toc)
         for orig, rt in zip(original_toc, roundtrip_toc, strict=True):
             assert orig["title"] == rt["title"]
-            assert orig["pageNumber"] == rt["pageNumber"]
+            assert orig["page_number"] == rt["page_number"]
             assert len(orig["children"]) == len(rt["children"])
 
 
@@ -564,15 +566,15 @@ class TestLibraryAPI:
 
         assert [entry["title"] for entry in toc] == ["Chapter 1", "Chapter 2"]
         assert toc[1]["children"][0]["title"] == "Section 2.1"
-        assert toc[1]["children"][0]["pageNumber"] == 4
+        assert toc[1]["children"][0]["page_number"] == 4
 
     def test_write_toc_in_place_keeps_a_backup(self, sample_pdf: Path, tmp_path: Path):
         entries = [
-            {"title": "Intro", "pageNumber": 1, "children": []},
+            {"title": "Intro", "page_number": 1, "children": []},
             {
                 "title": "Body",
-                "pageNumber": 2,
-                "children": [{"title": "Detail", "pageNumber": 3, "children": []}],
+                "page_number": 2,
+                "children": [{"title": "Detail", "page_number": 3, "children": []}],
             },
         ]
 
@@ -585,7 +587,7 @@ class TestLibraryAPI:
     def test_write_toc_in_place_validates_the_current_file(
         self, sample_pdf: Path, tmp_path: Path
     ):
-        write_toc(sample_pdf, [{"title": "First", "pageNumber": 1, "children": []}])
+        write_toc(sample_pdf, [{"title": "First", "page_number": 1, "children": []}])
         backup = tmp_path / "sample.pdf.bak"
         assert backup.is_file()
         backup_bytes = backup.read_bytes()
@@ -595,7 +597,7 @@ class TestLibraryAPI:
         with pikepdf.open(sample_pdf) as pdf:
             original_pages = len(pdf.pages)
             while len(pdf.pages) > 2:
-                pdf.pages.remove(pdf.pages[-1])
+                del pdf.pages[-1]
             with tempfile.TemporaryDirectory(dir=str(tmp_path)) as tmp:
                 shrunken = Path(tmp) / "shrunken.pdf"
                 pdf.save(shrunken)
@@ -604,28 +606,28 @@ class TestLibraryAPI:
         with pytest.raises(TocValidationError, match="exceeds total pages"):
             write_toc(
                 sample_pdf,
-                [{"title": "Too far", "pageNumber": original_pages, "children": []}],
+                [{"title": "Too far", "page_number": original_pages, "children": []}],
             )
         assert backup.read_bytes() == backup_bytes
 
     def test_write_toc_in_place_reports_a_missing_current_file(
         self, sample_pdf: Path, tmp_path: Path
     ):
-        write_toc(sample_pdf, [{"title": "First", "pageNumber": 1, "children": []}])
+        write_toc(sample_pdf, [{"title": "First", "page_number": 1, "children": []}])
         backup = tmp_path / "sample.pdf.bak"
         assert backup.is_file()
         sample_pdf.unlink()
 
         with pytest.raises(AppError, match="A backup exists"):
-            write_toc(sample_pdf, [{"title": "X", "pageNumber": 1, "children": []}])
+            write_toc(sample_pdf, [{"title": "X", "page_number": 1, "children": []}])
         with pytest.raises(AppError, match="A backup exists"):
-            write_toc(backup, [{"title": "X", "pageNumber": 1, "children": []}])
+            write_toc(backup, [{"title": "X", "page_number": 1, "children": []}])
 
     def test_write_toc_rejects_bad_page_without_touching_files(
         self, sample_pdf: Path, tmp_path: Path
     ):
         before = sample_pdf.read_bytes()
-        entries = [{"title": "Too far", "pageNumber": 99, "children": []}]
+        entries = [{"title": "Too far", "page_number": 99, "children": []}]
 
         with pytest.raises(TocValidationError, match="exceeds total pages"):
             write_toc(sample_pdf, entries)
@@ -639,7 +641,9 @@ class TestLibraryAPI:
         before = sample_pdf.read_bytes()
         out = tmp_path / "out.pdf"
 
-        write_toc(sample_pdf, [{"title": "Only", "pageNumber": 2, "children": []}], out)
+        write_toc(
+            sample_pdf, [{"title": "Only", "page_number": 2, "children": []}], out
+        )
 
         assert sample_pdf.read_bytes() == before
         assert read_toc(out)[0]["title"] == "Only"
@@ -648,7 +652,7 @@ class TestLibraryAPI:
     def test_write_toc_result_reports_the_targets(
         self, sample_pdf: Path, tmp_path: Path
     ):
-        entries = [{"title": "Intro", "pageNumber": 1, "children": []}]
+        entries = [{"title": "Intro", "page_number": 1, "children": []}]
 
         result = write_toc_result(sample_pdf, entries)
 
@@ -660,14 +664,14 @@ class TestLibraryAPI:
 
     def test_write_toc_refuses_a_signed_input(self, signed_pdf: Path, tmp_path: Path):
         with pytest.raises(AppError, match="digitally signed"):
-            write_toc(signed_pdf, [{"title": "X", "pageNumber": 1, "children": []}])
+            write_toc(signed_pdf, [{"title": "X", "page_number": 1, "children": []}])
 
         assert not (tmp_path / "signed.pdf.bak").exists()
 
     def test_write_toc_allows_a_signed_input_with_opt_in(self, signed_pdf: Path):
         count = write_toc(
             signed_pdf,
-            [{"title": "X", "pageNumber": 1, "children": []}],
+            [{"title": "X", "page_number": 1, "children": []}],
             invalidate_signatures=True,
         )
 
@@ -676,7 +680,7 @@ class TestLibraryAPI:
     def test_apply_toc_json_output(self, sample_pdf: Path, tmp_path: Path):
         toc_file = tmp_path / "toc.json"
         toc_file.write_text(
-            json.dumps([{"title": "Only", "pageNumber": 1, "children": []}]),
+            json.dumps([{"title": "Only", "page_number": 1, "children": []}]),
             encoding="utf-8",
         )
 
@@ -687,10 +691,10 @@ class TestLibraryAPI:
 
         assert result.exit_code == 0, result.output
         payload = json.loads(result.output)
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 1
         assert payload["bookmarks"] == 1
         assert payload["cleared"] is False
-        assert payload["inPlace"] is True
+        assert payload["in_place"] is True
         assert payload["backup"] == str(tmp_path / "sample.pdf.bak")
         assert payload["output"] == str(sample_pdf)
 

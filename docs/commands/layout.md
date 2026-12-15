@@ -13,7 +13,7 @@ Math documents draw fraction bars, radical overbars, and table borders as vector
 
 Coordinates are PDF points with a top-left origin. The `y` axis grows downward from the top of the displayed page. Page width and height are the displayed size after rotation, and `rotation` records the clockwise page rotation.
 
-`--max-chars` caps character records. The `charCount` field is the real number of characters on the page and `charsTruncated` reports whether `chars` was cut. Table detection can be slow on large pages, so `--no-tables` skips it.
+`--max-chars` caps character records. The `char_count` field is the real number of characters on the page and `chars_truncated` reports whether `chars` was cut. Table detection can be slow on large pages, so `--no-tables` skips it.
 
 ## Options
 
@@ -28,10 +28,10 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "quiz.pdf",
   "pages": 4,
-  "options": { "pages": "2", "tables": true, "maxChars": 2000 },
+  "options": { "pages": "2", "tables": true, "max_chars": 2000 },
   "layout": [
     {
       "page": 2,
@@ -39,7 +39,7 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
       "height": 792.0,
       "rotation": 0,
       "text": "Question 3",
-      "charCount": 10,
+      "char_count": 10,
       "chars": [
         {
           "text": "Q",
@@ -51,7 +51,7 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
           "font": "Helvetica"
         }
       ],
-      "charsTruncated": false,
+      "chars_truncated": false,
       "rules": [
         {
           "kind": "rect",
@@ -59,7 +59,7 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
           "y": 120.0,
           "width": 11.76,
           "height": 0.6,
-          "lineWidth": 1.0,
+          "line_width": 1.0,
           "stroke": false,
           "fill": true
         }
@@ -71,8 +71,8 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
           "y": 300.0,
           "width": 240.0,
           "height": 48.0,
-          "rowCount": 2,
-          "columnCount": 2,
+          "row_count": 2,
+          "column_count": 2,
           "rows": [
             ["x", "f(x)"],
             ["2", "4"]
@@ -87,10 +87,10 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
 
 - `layout` has one entry per selected page, in page order
 - `width`, `height`, and `rotation` describe the displayed page
-- `text` is the reading-order text and `charCount` counts every character on the page
+- `text` is the reading-order text and `char_count` counts every character on the page
 - `chars` contains `text`, `x`, `y`, `width`, `height`, `size`, and `font`, with `x` and `y` at the top-left corner of the glyph box
-- `charsTruncated` is `true` when `--max-chars` cut the list
-- `rules` merges lines, rectangles, and curves, sorted by `y` then `x`. Each record carries `kind` and the box, plus `lineWidth` and the `stroke`/`fill` flags
+- `chars_truncated` is `true` when `--max-chars` cut the list
+- `rules` merges lines, rectangles, and curves, sorted by `y` then `x`. Each record carries `kind` and the box, plus `line_width` and the `stroke`/`fill` flags
 - `images` reports each image's `name`, box, and source pixel size
 - `tables` reports each detected table's box, row and column counts, and `rows` of cell text. An empty cell is `""`
 - `options` echoes the request

@@ -8,7 +8,7 @@ calpdf audit-toc ~/Calibre\ Library --min-coverage 0.1
 calpdf audit-toc ~/Calibre\ Library --format json -o audit.json
 ```
 
-Directories are searched recursively. Files below `--min-coverage` are flagged (`belowThreshold` in JSON) and listed by default in text output. Use `--all` to show every file. The output ranks results by coverage, then file path.
+Directories are searched recursively. Files below `--min-coverage` are flagged (`below_threshold` in JSON) and listed by default in text output. Use `--all` to show every file. The output ranks results by coverage, then file path.
 
 ## Metrics
 
@@ -21,7 +21,7 @@ Directories are searched recursively. Files below `--min-coverage` are flagged (
 | `uniq`   | Distinct pages targeted by at least one bookmark                                                  |
 | `cov%`   | `uniq / pages`, the share of pages a bookmark points at                                           |
 | `/100p`  | Bookmark density, entries per hundred pages                                                       |
-| `maxGap` | Largest distance between consecutive bookmark targets, with page 1 and the last page as endpoints |
+| `max_gap` | Largest distance between consecutive bookmark targets, with page 1 and the last page as endpoints |
 
 ## Options
 
@@ -40,36 +40,36 @@ With `--format json`, one object is printed:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "summary": {
     "files": 1,
-    "belowThreshold": 1,
+    "below_threshold": 1,
     "errors": 0,
-    "medianCoverage": 0.0594,
-    "medianPer100Pages": 9.16,
+    "median_coverage": 0.0594,
+    "median_per100_pages": 9.16,
     "threshold": 0.15
   },
   "files": [
     {
       "file": "book.pdf",
       "pages": 404,
-      "sizeBytes": 12345678,
-      "outline": { "topLevel": 12, "total": 37, "maxDepth": 3 },
+      "size_bytes": 12345678,
+      "outline": { "top_level": 12, "total": 37, "max_depth": 3 },
       "targets": 37,
-      "uniqueTargets": 24,
+      "unique_targets": 24,
       "coverage": 0.0594,
-      "per100Pages": 9.16,
-      "firstTarget": 1,
-      "lastTarget": 390,
-      "maxGap": 120,
-      "medianGap": 5,
-      "belowThreshold": true
+      "per100_pages": 9.16,
+      "first_target": 1,
+      "last_target": 390,
+      "max_gap": 120,
+      "median_gap": 5,
+      "below_threshold": true
     }
   ]
 }
 ```
 
-Each readable file carries the metrics from the table above plus `sizeBytes`, `firstTarget`, `lastTarget`, `medianGap`, and `belowThreshold`. A file that cannot be audited is recorded as `{"file": ..., "error": ...}`, and the summary counts it under `errors`. Median fields are `null` when no file was readable.
+Each readable file carries the metrics from the table above plus `size_bytes`, `first_target`, `last_target`, `median_gap`, and `below_threshold`. A file that cannot be audited is recorded as `{"file": ..., "error": ...}`, and the summary counts it under `errors`. Median fields are `null` when no file was readable.
 
 ## Related
 

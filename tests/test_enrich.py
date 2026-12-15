@@ -3,14 +3,16 @@ import os
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pikepdf
 import pytest
 from typer.testing import CliRunner
 
-from calpdf import confidence, enrich
+from calpdf import confidence, enrich, pagemap, toc
 from calpdf.cli import app
 from calpdf.common import AppError
+from calpdf.enrich import _shared, geometric, pipeline, reconcile, sources, subtree
 from calpdf.toc import validate_toc
 
 runner = CliRunner()
@@ -299,7 +301,7 @@ def test_toc_page_qualifies_rejects_list_header():
         f"Plate {index} . . . . . . {index * 10}" for index in range(1, 8)
     )
     score = enrich.score_toc_page(text)
-    assert score["listHeader"] == "plate"
+    assert score["list_header"] == "plate"
     assert enrich._toc_page_qualifies(score)
     assert not enrich._toc_page_qualifies(score, reject_lists=True)
 
@@ -1104,8 +1106,8 @@ def test_snap_entries_to_lines_snaps_to_title_page():
     segments = [enrich.PageSegment(10, "arabic", 1, 20, 20, 11, 30)]
     entries = [enrich.TocEntry("The Old Mill", "3", 1, 0)]
     records = enrich.snap_entries_to_lines(entries, pages, {}, segments, 20, 3)
-    assert [record["pageNumber"] for record in records] == [13]
-    assert records[0]["evidence"]["pageMapping"] == "printed-numbers"
+    assert [record["page_number"] for record in records] == [13]
+    assert records[0]["evidence"]["page_mapping"] == "printed-numbers"
 
 
 def test_snap_entries_to_lines_drops_without_evidence():
@@ -1126,7 +1128,7 @@ def test_snap_entries_to_lines_prefers_page_near_center():
     segments = [enrich.PageSegment(10, "arabic", 1, 20, 20, 11, 30)]
     entries = [enrich.TocEntry("The Old Mill", "3", 1, 0)]
     records = enrich.snap_entries_to_lines(entries, pages, {}, segments, 20, 3)
-    assert [record["pageNumber"] for record in records] == [10]
+    assert [record["page_number"] for record in records] == [10]
 
 
 def test_snap_entries_to_lines_uses_segment_second_opinion():
@@ -1135,7 +1137,7 @@ def test_snap_entries_to_lines_uses_segment_second_opinion():
     segments = [enrich.PageSegment(24, "arabic", 1, 20, 20, 25, 44)]
     entries = [enrich.TocEntry("A lonely buggy ride", "1", 1, 0)]
     records = enrich.snap_entries_to_lines(entries, pages, labels, segments, 30, 3)
-    assert [record["pageNumber"] for record in records] == [25]
+    assert [record["page_number"] for record in records] == [25]
 
 
 # ---------------------------------------------------------------------------
@@ -1143,17 +1145,17 @@ def test_snap_entries_to_lines_uses_segment_second_opinion():
 # ---------------------------------------------------------------------------
 
 
-def _fake_poppler(monkeypatch, calls, stdout=b"one\ftwo\f"):
+def _fake_poppler(monkeypatch, calls: list[list[str]], stdout: bytes = b"one\ftwo\f"):
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
         return SimpleNamespace(returncode=0, stdout=stdout, stderr=b"")
 
     monkeypatch.setattr(enrich.subprocess, "run", fake_run)
-    monkeypatch.setattr(enrich, "_poppler_version", lambda: "test-1")
+    monkeypatch.setattr(sources, "_poppler_version", lambda: "test-1")
 
 
 def test_extraction_cache_reuses_page_text(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4 first")
@@ -1172,7 +1174,7 @@ def test_extraction_cache_reuses_bbox_spans(monkeypatch, tmp_path: Path):
         b'<word xMin="10" yMin="20" xMax="40" yMax="32">Hello</word>'
         b"</page></doc></body></html>"
     )
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls, stdout=xml)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4 first")
@@ -1194,7 +1196,7 @@ def test_extraction_cache_reuses_bbox_spans(monkeypatch, tmp_path: Path):
 def test_extraction_cache_invalidates_on_content_and_poppler(
     monkeypatch, tmp_path: Path
 ):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4 first")
@@ -1205,7 +1207,7 @@ def test_extraction_cache_invalidates_on_content_and_poppler(
     enrich.read_page_text(pdf, 1, use_cache=True, cache_dir=cache)
     assert len(calls) == 2
 
-    monkeypatch.setattr(enrich, "_poppler_version", lambda: "test-2")
+    monkeypatch.setattr(sources, "_poppler_version", lambda: "test-2")
     enrich.read_page_text(pdf, 1, use_cache=True, cache_dir=cache)
     assert len(calls) == 3
 
@@ -1227,8 +1229,8 @@ def test_extraction_cache_reuses_parsed_spans(monkeypatch, tmp_path: Path):
             ]
         )
 
-    monkeypatch.setattr(enrich, "read_span_xml", fake_read)
-    monkeypatch.setattr(enrich, "_poppler_version", lambda: "test-1")
+    monkeypatch.setattr(sources, "read_span_xml", fake_read)
+    monkeypatch.setattr(sources, "_poppler_version", lambda: "test-1")
     cache = tmp_path / "cache"
 
     first = enrich.read_spans(pdf, use_cache=True, cache_dir=cache)
@@ -1241,7 +1243,7 @@ def test_extraction_cache_reuses_parsed_spans(monkeypatch, tmp_path: Path):
 
 
 def test_extraction_cache_can_be_disabled(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4")
@@ -1255,7 +1257,7 @@ def test_extraction_cache_can_be_disabled(monkeypatch, tmp_path: Path):
 
 
 def test_extraction_cache_ignores_corrupt_entries(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4")
@@ -1271,7 +1273,7 @@ def test_extraction_cache_ignores_corrupt_entries(monkeypatch, tmp_path: Path):
 
 
 def test_extraction_cache_key_ignores_path_and_mtime(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4 first")
@@ -1289,7 +1291,7 @@ def test_extraction_cache_key_ignores_path_and_mtime(monkeypatch, tmp_path: Path
 def test_extraction_cache_key_misses_on_head_and_tail_change(
     monkeypatch, tmp_path: Path
 ):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     # Larger than two key windows, so the head and the tail are disjoint.
@@ -1319,7 +1321,7 @@ def test_extraction_cache_key_misses_on_head_and_tail_change(
 
 
 def test_extraction_cache_key_misses_on_middle_change(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     # Six key windows, so the middle slice sits clear of the head and tail.
@@ -1343,7 +1345,7 @@ def test_extraction_cache_key_misses_on_middle_change(monkeypatch, tmp_path: Pat
 
 
 def test_extraction_cache_ignores_stale_digest(monkeypatch, tmp_path: Path):
-    calls = []
+    calls: list[list[str]] = []
     _fake_poppler(monkeypatch, calls)
     pdf = tmp_path / "book.pdf"
     pdf.write_bytes(b"%PDF-1.4 first")
@@ -1418,9 +1420,9 @@ def test_reconcile_entries_scores_matches():
     segments = [enrich.PageSegment(9, "arabic", 1, 10, 10, 11, 20)]
     records = enrich.reconcile_entries(entries, headings, {}, segments, 400, 3)
     assert len(records) == 1
-    assert records[0]["pageNumber"] == 12
+    assert records[0]["page_number"] == 12
     assert records[0]["confidence"] > 0.8
-    assert records[0]["evidence"]["pageDistance"] == 0
+    assert records[0]["evidence"]["page_distance"] == 0
 
 
 def test_reconcile_entries_keeps_unmapped_below_gate():
@@ -1430,7 +1432,7 @@ def test_reconcile_entries_keeps_unmapped_below_gate():
     # The mapped tier's unmapped bucket is calibrated from measured precision,
     # which is below the default gate but no longer a hard 0.5 cap.
     assert records[0]["confidence"] < 0.8
-    assert records[0]["evidence"]["pageMapping"] == "none"
+    assert records[0]["evidence"]["page_mapping"] == "none"
 
 
 def _segment() -> enrich.PageSegment:
@@ -1445,7 +1447,7 @@ def test_reconcile_plain_offset_is_not_capped_by_target_confirmation():
     headings = [_heading("Fundamentals", 12, 1)]
     records = enrich.reconcile_entries(entries, headings, {}, [_segment()], 100, 3)
     assert records[0]["confidence"] > 0.5
-    assert "offsetConfirmed" not in records[0]["evidence"]
+    assert "offset_confirmed" not in records[0]["evidence"]
 
 
 def test_reconcile_does_not_cap_page_label_mapping():
@@ -1473,9 +1475,9 @@ def test_reconcile_prefers_toc_prefix_over_heading_tier():
     records = enrich.reconcile_entries(entries, headings, {}, [_segment()], 100, 3)
     assert records[0]["level"] == 2
     evidence = records[0]["evidence"]
-    assert evidence["levelSource"] == "toc-prefix"
-    assert evidence["tocLevel"] == 2
-    assert evidence["headingLevel"] == 3
+    assert evidence["level_source"] == "toc-prefix"
+    assert evidence["toc_level"] == 2
+    assert evidence["heading_level"] == 3
 
 
 def test_reconcile_uses_heading_tier_for_indented_entries():
@@ -1483,7 +1485,7 @@ def test_reconcile_uses_heading_tier_for_indented_entries():
     headings = [_heading("Details", 12, 2)]
     records = enrich.reconcile_entries(entries, headings, {}, [_segment()], 100, 3)
     assert records[0]["level"] == 2
-    assert records[0]["evidence"]["levelSource"] == "heading-tier"
+    assert records[0]["evidence"]["level_source"] == "heading-tier"
 
 
 def test_reconcile_keeps_varied_indent_levels():
@@ -1494,7 +1496,7 @@ def test_reconcile_keeps_varied_indent_levels():
     headings = [_heading("First", 12, 3), _heading("Second", 13, 3)]
     records = enrich.reconcile_entries(entries, headings, {}, [_segment()], 100, 3)
     assert [record["level"] for record in records] == [1, 2]
-    assert all(record["evidence"]["levelSource"] == "toc-indent" for record in records)
+    assert all(record["evidence"]["level_source"] == "toc-indent" for record in records)
 
 
 def test_title_feature_cache_matches_direct_similarity():
@@ -1530,7 +1532,7 @@ def test_reconcile_page_window_matches_full_scan(monkeypatch):
     windowed = enrich.reconcile_entries(entries, headings, labels, segments, 200, 3)
 
     monkeypatch.setattr(
-        enrich, "_page_candidates", lambda physical, total, buckets: range(total)
+        reconcile, "_page_candidates", lambda physical, total, buckets: range(total)
     )
     full = enrich.reconcile_entries(entries, headings, labels, segments, 200, 3)
 
@@ -1540,7 +1542,7 @@ def test_reconcile_page_window_matches_full_scan(monkeypatch):
 def _node(title: str, confidence: float, children: list[dict] | None = None) -> dict:
     return {
         "title": title,
-        "pageNumber": 1,
+        "page_number": 1,
         "confidence": confidence,
         "evidence": {},
         "children": children or [],
@@ -1587,15 +1589,15 @@ def test_prune_entries_keeps_grandparent_and_skips_middle():
 
 def test_build_entry_tree_nests_by_level():
     records = [
-        {"title": "A", "pageNumber": 1, "level": 1, "confidence": 1.0, "evidence": {}},
+        {"title": "A", "page_number": 1, "level": 1, "confidence": 1.0, "evidence": {}},
         {
             "title": "A.1",
-            "pageNumber": 2,
+            "page_number": 2,
             "level": 2,
             "confidence": 1.0,
             "evidence": {},
         },
-        {"title": "B", "pageNumber": 3, "level": 1, "confidence": 1.0, "evidence": {}},
+        {"title": "B", "page_number": 3, "level": 1, "confidence": 1.0, "evidence": {}},
     ]
     tree = enrich.build_entry_tree(records, max_depth=3)
     assert [node["title"] for node in tree] == ["A", "B"]
@@ -1604,31 +1606,31 @@ def test_build_entry_tree_nests_by_level():
 
 def test_merge_missing_keeps_existing_entries():
     existing = [
-        {"title": "Chapter 1", "pageNumber": 1, "children": []},
-        {"title": "Chapter 2", "pageNumber": 10, "children": []},
+        {"title": "Chapter 1", "page_number": 1, "children": []},
+        {"title": "Chapter 2", "page_number": 10, "children": []},
     ]
     proposed = [
-        {"title": "Chapter 1", "pageNumber": 1, "children": []},
-        {"title": "Chapter 1.5", "pageNumber": 5, "children": []},
-        {"title": "Chapter 3", "pageNumber": 15, "children": []},
+        {"title": "Chapter 1", "page_number": 1, "children": []},
+        {"title": "Chapter 1.5", "page_number": 5, "children": []},
+        {"title": "Chapter 3", "page_number": 15, "children": []},
     ]
     merged = enrich.merge_missing(existing, proposed)
-    assert [entry["pageNumber"] for entry in merged] == [1, 5, 10, 15]
+    assert [entry["page_number"] for entry in merged] == [1, 5, 10, 15]
     assert merged[0]["title"] == "Chapter 1"
 
 
 def test_merge_missing_tolerance():
-    existing = [{"title": "Chapter 1", "pageNumber": 1, "children": []}]
-    proposed = [{"title": "Chapter 1.5", "pageNumber": 3, "children": []}]
+    existing = [{"title": "Chapter 1", "page_number": 1, "children": []}]
+    proposed = [{"title": "Chapter 1.5", "page_number": 3, "children": []}]
     assert [
-        entry["pageNumber"] for entry in enrich.merge_missing(existing, proposed)
+        entry["page_number"] for entry in enrich.merge_missing(existing, proposed)
     ] == [1]
     assert [
-        entry["pageNumber"]
+        entry["page_number"]
         for entry in enrich.merge_missing(existing, proposed, tolerance=1)
     ] == [1, 3]
     assert [
-        entry["pageNumber"]
+        entry["page_number"]
         for entry in enrich.merge_missing(existing, proposed, tolerance=0)
     ] == [1, 3]
 
@@ -1639,17 +1641,17 @@ def test_merge_missing_tolerance():
 
 
 def _patch_pipeline(monkeypatch, page_texts, xml):
-    monkeypatch.setattr(enrich, "_require", lambda name: None)
+    monkeypatch.setattr(_shared, "_require", lambda name: None)
     monkeypatch.setattr(
-        enrich, "read_page_text", lambda path, *args, **kwargs: page_texts
+        sources, "read_page_text", lambda path, *args, **kwargs: page_texts
     )
-    monkeypatch.setattr(enrich, "read_span_xml", lambda path: xml)
+    monkeypatch.setattr(sources, "read_span_xml", lambda path: xml)
     monkeypatch.setattr(
-        enrich, "read_spans", lambda path, *args, **kwargs: enrich.parse_span_xml(xml)
+        sources, "read_spans", lambda path, *args, **kwargs: enrich.parse_span_xml(xml)
     )
     # Degenerate spans trigger a bbox extraction. Keep the tests hermetic:
     # poppler may be absent, and the callers that need geometry patch it.
-    monkeypatch.setattr(enrich, "read_bbox_spans", lambda *args, **kwargs: [])
+    monkeypatch.setattr(sources, "read_bbox_spans", lambda *args, **kwargs: [])
 
 
 def _simple_page_texts() -> list[str]:
@@ -1691,11 +1693,11 @@ def test_collect_enrich_end_to_end(monkeypatch, sample_pdf_with_toc: Path):
     result = enrich.collect_enrich(sample_pdf_with_toc)
     after = sample_pdf_with_toc.read_bytes()
     assert before == after
-    assert result["tocPages"] == [1]
+    assert result["toc_pages"] == [1]
     assert result["pages"] == 5
     entries = result["entries"]
     assert [entry["title"] for entry in entries] == ["Chapter One", "Chapter Two"]
-    assert [entry["pageNumber"] for entry in entries] == [3, 5]
+    assert [entry["page_number"] for entry in entries] == [3, 5]
     assert all("confidence" in entry and "evidence" in entry for entry in entries)
     assert validate_toc(entries, 5) == []
 
@@ -1712,12 +1714,12 @@ def test_collect_enrich_ignores_contradicted_identity_page_labels(
     ]
     _patch_pipeline(monkeypatch, page_texts, _simple_xml())
     monkeypatch.setattr(
-        enrich, "page_label_map", lambda pdf: {page: str(page) for page in range(1, 6)}
+        pagemap, "page_label_map", lambda pdf: {page: str(page) for page in range(1, 6)}
     )
     result = enrich.collect_enrich(sample_pdf_with_toc)
-    mapping = result["pageMapping"]
-    assert mapping["labelsTrusted"] is False
-    assert mapping["labelsReason"] == "identity-shift"
+    mapping = result["page_mapping"]
+    assert mapping["labels_trusted"] is False
+    assert mapping["labels_reason"] == "identity-shift"
     assert any("Page labels were ignored" in warning for warning in result["warnings"])
 
 
@@ -1733,23 +1735,23 @@ def test_collect_enrich_keeps_confirmed_identity_page_labels(
     ]
     _patch_pipeline(monkeypatch, page_texts, _simple_xml())
     monkeypatch.setattr(
-        enrich, "page_label_map", lambda pdf: {page: str(page) for page in range(1, 6)}
+        pagemap, "page_label_map", lambda pdf: {page: str(page) for page in range(1, 6)}
     )
     result = enrich.collect_enrich(sample_pdf_with_toc)
-    mapping = result["pageMapping"]
-    assert mapping["labelsTrusted"] is True
-    assert mapping["labelsReason"] == "trusted"
+    mapping = result["page_mapping"]
+    assert mapping["labels_trusted"] is True
+    assert mapping["labels_reason"] == "trusted"
 
 
 def test_collect_enrich_only_missing(monkeypatch, sample_pdf_with_toc: Path):
     _patch_pipeline(monkeypatch, _simple_page_texts(), _simple_xml())
     monkeypatch.setattr(
-        enrich,
+        toc,
         "read_toc",
-        lambda path: [{"title": "Chapter 1", "pageNumber": 1, "children": []}],
+        lambda path: [{"title": "Chapter 1", "page_number": 1, "children": []}],
     )
     result = enrich.collect_enrich(sample_pdf_with_toc, only_missing=True)
-    pages = [entry["pageNumber"] for entry in result["entries"]]
+    pages = [entry["page_number"] for entry in result["entries"]]
     assert pages[0] == 1
     assert 5 in pages
 
@@ -1759,13 +1761,13 @@ def test_collect_enrich_headings_only(monkeypatch, sample_pdf_with_toc: Path):
     result = enrich.collect_enrich(
         sample_pdf_with_toc, headings_only=True, min_confidence=0.0
     )
-    assert result["tocPages"] == [1]
+    assert result["toc_pages"] == [1]
     assert [entry["title"] for entry in result["entries"]] == [
         "Chapter One",
         "Chapter Two",
     ]
-    assert result["pageMapping"]["source"] == "heading-only"
-    assert result["stats"]["parsedEntries"] == 0
+    assert result["page_mapping"]["source"] == "heading-only"
+    assert result["stats"]["parsed_entries"] == 0
     # The provenance model caps heading-only entries, so the default gate
     # prunes them: typographic headings alone are a near-zero-precision tail.
     gated = enrich.collect_enrich(sample_pdf_with_toc, headings_only=True)
@@ -1776,7 +1778,7 @@ def test_collect_enrich_falls_back_to_headings(monkeypatch, sample_pdf_with_toc:
     page_texts = ["", "2", "Chapter One 3", "4", "Chapter Two 5"]
     _patch_pipeline(monkeypatch, page_texts, _simple_xml())
     result = enrich.collect_enrich(sample_pdf_with_toc, min_confidence=0.0)
-    assert result["tocPages"] == []
+    assert result["toc_pages"] == []
     assert [entry["title"] for entry in result["entries"]] == [
         "Chapter One",
         "Chapter Two",
@@ -1819,7 +1821,7 @@ def test_collect_enrich_skips_geometric_spans_when_born_digital(
         calls.append(path)
         return []
 
-    monkeypatch.setattr(enrich, "read_bbox_spans", fake_bbox)
+    monkeypatch.setattr(sources, "read_bbox_spans", fake_bbox)
     enrich.collect_enrich(sample_pdf_with_toc)
     assert calls == []
 
@@ -1838,9 +1840,9 @@ def test_collect_enrich_uses_geometric_toc_for_degenerate_spans(
         calls.append(path)
         return [_word(1, "Chapter", 50, 100, 40)]
 
-    monkeypatch.setattr(enrich, "read_bbox_spans", fake_bbox)
+    monkeypatch.setattr(sources, "read_bbox_spans", fake_bbox)
     monkeypatch.setattr(
-        enrich,
+        geometric,
         "_detect_geometric_toc",
         lambda spans, window, total: (
             [1],
@@ -1849,25 +1851,25 @@ def test_collect_enrich_uses_geometric_toc_for_degenerate_spans(
         ),
     )
     monkeypatch.setattr(
-        enrich,
+        reconcile,
         "snap_entries_to_lines",
         lambda *args, **kwargs: [
             {
                 "title": "Chapter One",
-                "pageNumber": 3,
+                "page_number": 3,
                 "level": 1,
                 "confidence": 0.9,
                 "evidence": {
-                    "pageMapping": "printed-numbers",
-                    "tocLevel": 1,
-                    "headingLevel": None,
+                    "page_mapping": "printed-numbers",
+                    "toc_level": 1,
+                    "heading_level": None,
                 },
             }
         ],
     )
     result = enrich.collect_enrich(sample_pdf_with_toc)
     assert calls == [sample_pdf_with_toc]
-    assert result["tocPages"] == [1]
+    assert result["toc_pages"] == [1]
     assert result["stats"]["pipeline"] == "snap"
     assert [entry["title"] for entry in result["entries"]] == ["Chapter One"]
 
@@ -1886,7 +1888,7 @@ def _capture_range_option(monkeypatch) -> dict:
         captured["allow_ranges"] = allow_ranges
         return []
 
-    monkeypatch.setattr(enrich, "parse_toc_entries", fake_parse)
+    monkeypatch.setattr(geometric, "parse_toc_entries", fake_parse)
     return captured
 
 
@@ -1911,16 +1913,16 @@ def test_collect_enrich_disables_ranges_for_normal_spans(
 def test_collect_enrich_merge_tolerance(monkeypatch, sample_pdf_with_toc: Path):
     _patch_pipeline(monkeypatch, _simple_page_texts(), _simple_xml())
     monkeypatch.setattr(
-        enrich,
+        toc,
         "read_toc",
-        lambda path: [{"title": "Chapter 1", "pageNumber": 1, "children": []}],
+        lambda path: [{"title": "Chapter 1", "page_number": 1, "children": []}],
     )
     tight = enrich.collect_enrich(
         sample_pdf_with_toc, only_missing=True, merge_tolerance=0
     )
     loose = enrich.collect_enrich(sample_pdf_with_toc, only_missing=True)
-    assert 3 in [entry["pageNumber"] for entry in tight["entries"]]
-    assert 3 not in [entry["pageNumber"] for entry in loose["entries"]]
+    assert 3 in [entry["page_number"] for entry in tight["entries"]]
+    assert 3 not in [entry["page_number"] for entry in loose["entries"]]
 
 
 def test_collect_enrich_rejects_bad_options(monkeypatch, sample_pdf_with_toc: Path):
@@ -1950,24 +1952,24 @@ def _cli_payload() -> dict:
     return {
         "file": "x.pdf",
         "pages": 5,
-        "tocPages": [1],
-        "pageMapping": {"source": "printed-numbers", "segments": [], "used": {}},
+        "toc_pages": [1],
+        "page_mapping": {"source": "printed-numbers", "segments": [], "used": {}},
         "entries": [
             {
                 "title": "Chapter One",
-                "pageNumber": 3,
+                "page_number": 3,
                 "children": [],
                 "confidence": 0.95,
-                "evidence": {"printedPage": "3"},
+                "evidence": {"printed_page": "3"},
             }
         ],
         "stats": {
-            "parsedEntries": 1,
+            "parsed_entries": 1,
             "headings": 1,
             "matched": 1,
             "kept": 1,
-            "minConfidence": 0.8,
-            "medianConfidence": 0.95,
+            "min_confidence": 0.8,
+            "median_confidence": 0.95,
         },
         "warnings": [],
     }
@@ -1994,7 +1996,7 @@ def test_cli_forwards_generation_options(
         captured.update(kwargs)
         return _cli_payload()
 
-    monkeypatch.setattr(enrich, "collect_enrich", fake_collect)
+    monkeypatch.setattr(pipeline, "collect_enrich", fake_collect)
     cache = tmp_path / "cache"
     result = runner.invoke(
         app,
@@ -2027,7 +2029,7 @@ def test_cli_rejects_negative_merge_tolerance(sample_pdf_with_toc: Path):
 
 def test_cli_json_to_file(monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path):
     monkeypatch.setattr(
-        enrich, "collect_enrich", lambda *args, **kwargs: _cli_payload()
+        pipeline, "collect_enrich", lambda *args, **kwargs: _cli_payload()
     )
     out = tmp_path / "toc.json"
     result = runner.invoke(
@@ -2041,7 +2043,7 @@ def test_cli_json_to_file(monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path
 
 def test_cli_text_output(monkeypatch, sample_pdf_with_toc: Path):
     monkeypatch.setattr(
-        enrich, "collect_enrich", lambda *args, **kwargs: _cli_payload()
+        pipeline, "collect_enrich", lambda *args, **kwargs: _cli_payload()
     )
     result = runner.invoke(
         app, ["enrich-toc", str(sample_pdf_with_toc), "--format", "text"]
@@ -2055,7 +2057,7 @@ def test_cli_text_with_output_warns(
     monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path
 ):
     monkeypatch.setattr(
-        enrich, "collect_enrich", lambda *args, **kwargs: _cli_payload()
+        pipeline, "collect_enrich", lambda *args, **kwargs: _cli_payload()
     )
     out = tmp_path / "toc.txt"
     result = runner.invoke(
@@ -2071,7 +2073,7 @@ def test_cli_error_exit(monkeypatch, sample_pdf_with_toc: Path):
     def boom(*args, **kwargs):
         raise AppError("no poppler")
 
-    monkeypatch.setattr(enrich, "collect_enrich", boom)
+    monkeypatch.setattr(pipeline, "collect_enrich", boom)
     result = runner.invoke(app, ["enrich-toc", str(sample_pdf_with_toc)])
     assert result.exit_code == 1
     assert "no poppler" in result.output
@@ -2087,22 +2089,22 @@ def test_prune_entries_records_dropped_nodes():
     tree = [
         {
             "title": "Part",
-            "pageNumber": 1,
+            "page_number": 1,
             "confidence": 0.9,
-            "evidence": {"pageMapping": "printed-numbers"},
+            "evidence": {"page_mapping": "printed-numbers"},
             "children": [
                 {
                     "title": "Low",
-                    "pageNumber": 2,
+                    "page_number": 2,
                     "confidence": 0.4,
-                    "evidence": {"pageMapping": "none"},
+                    "evidence": {"page_mapping": "none"},
                     "children": [],
                 },
                 {
                     "title": "Keep",
-                    "pageNumber": 3,
+                    "page_number": 3,
                     "confidence": 0.95,
-                    "evidence": {"pageMapping": "heading-only"},
+                    "evidence": {"page_mapping": "heading-only"},
                     "children": [],
                 },
             ],
@@ -2116,18 +2118,18 @@ def test_prune_entries_records_dropped_nodes():
 
 def test_record_origin_classifies_page_evidence():
     assert (
-        enrich._record_origin({"evidence": {"pageMapping": "page-labels"}})
+        enrich._record_origin({"evidence": {"page_mapping": "page-labels"}})
         == "toc_matched"
     )
     assert (
-        enrich._record_origin({"evidence": {"pageMapping": "none"}}) == "toc_unmatched"
+        enrich._record_origin({"evidence": {"page_mapping": "none"}}) == "toc_unmatched"
     )
     assert (
-        enrich._record_origin({"evidence": {"pageMapping": "heading-only"}})
+        enrich._record_origin({"evidence": {"page_mapping": "heading-only"}})
         == "heading_only"
     )
     assert (
-        enrich._record_origin({"evidence": {"pageMapping": "subtree-induction"}})
+        enrich._record_origin({"evidence": {"page_mapping": "subtree-induction"}})
         == "subtree"
     )
 
@@ -2150,19 +2152,19 @@ def _record(
 ) -> dict:
     return {
         "title": title,
-        "pageNumber": page,
+        "page_number": page,
         "level": level,
         "confidence": confidence,
         "evidence": {
-            "printedPage": printed,
-            "printedPageEnd": None,
-            "pageMapping": mapping,
-            "headingPage": page,
-            "pageDistance": 0,
-            "titleSimilarity": similarity,
-            "tocLevel": level if toc_level is None else toc_level,
-            "headingLevel": level,
-            "levelSource": "toc-prefix",
+            "printed_page": printed,
+            "printed_page_end": None,
+            "page_mapping": mapping,
+            "heading_page": page,
+            "page_distance": 0,
+            "title_similarity": similarity,
+            "toc_level": level if toc_level is None else toc_level,
+            "heading_level": level,
+            "level_source": "toc-prefix",
         },
     }
 
@@ -2312,11 +2314,11 @@ def test_recover_dropped_entries_recovers_confirmed_record():
     recovered = enrich.recover_dropped_entries(records, pages, 0.8)
     entry = recovered[1]
     assert entry["confidence"] >= 0.8
-    assert entry["pageNumber"] == 15
+    assert entry["page_number"] == 15
     assert entry["evidence"]["recovery"] == {
         "origin": "toc_unmatched",
         "reason": "bracket-interpolation",
-        "targetPage": 15,
+        "target_page": 15,
     }
     assert recovered[0] is records[0]
     assert recovered[2] is records[2]
@@ -2325,14 +2327,14 @@ def test_recover_dropped_entries_recovers_confirmed_record():
 def test_recover_dropped_entries_uses_parsed_toc_level():
     records, pages = _bracketed_records()
     records[1]["level"] = 1
-    records[1]["evidence"]["tocLevel"] = 2
+    records[1]["evidence"]["toc_level"] = 2
     recovered = enrich.recover_dropped_entries(records, pages, 0.8)
     assert recovered[1]["level"] == 2
 
 
 def test_recover_dropped_entries_inherits_level_from_bracket():
     records, pages = _bracketed_records()
-    records[1]["evidence"]["tocLevel"] = 0
+    records[1]["evidence"]["toc_level"] = 0
     recovered = enrich.recover_dropped_entries(records, pages, 0.8)
     assert recovered[1]["level"] == 3
 
@@ -2376,7 +2378,7 @@ def _tree_entry(
             "recovery": {
                 "origin": "toc_matched",
                 "reason": "mapped-page",
-                "targetPage": 1,
+                "target_page": 1,
             }
         }
         if recovered
@@ -2384,7 +2386,7 @@ def _tree_entry(
     )
     return {
         "title": title,
-        "pageNumber": 1,
+        "page_number": 1,
         "confidence": 0.9,
         "evidence": evidence,
         "children": children or [],
@@ -2435,7 +2437,7 @@ def test_recover_dropped_entries_recovers_mapped_record():
     pages = _page_texts(10)
     pages[4] = "Widget Assembly Guide\nbody\n"
     recovered = enrich.recover_dropped_entries([record], pages, 0.8)
-    assert recovered[0]["pageNumber"] == 5
+    assert recovered[0]["page_number"] == 5
     assert recovered[0]["confidence"] >= 0.8
     assert recovered[0]["evidence"]["recovery"]["reason"] == "mapped-page"
     assert recovered[0]["evidence"]["recovery"]["origin"] == "toc_matched"
@@ -2451,20 +2453,20 @@ def _subtree_parent(
 ) -> dict:
     return {
         "title": title,
-        "pageNumber": page,
+        "page_number": page,
         "level": level,
         "confidence": 0.95,
         "children": [],
         "evidence": {
-            "printedPage": str(page),
-            "printedPageEnd": None,
-            "pageMapping": "page-labels",
-            "headingPage": page,
-            "pageDistance": 0,
-            "titleSimilarity": 1.0,
-            "tocLevel": level,
-            "headingLevel": 1,
-            "levelSource": "toc-prefix",
+            "printed_page": str(page),
+            "printed_page_end": None,
+            "page_mapping": "page-labels",
+            "heading_page": page,
+            "page_distance": 0,
+            "title_similarity": 1.0,
+            "toc_level": level,
+            "heading_level": 1,
+            "level_source": "toc-prefix",
         },
     }
 
@@ -2690,7 +2692,9 @@ def test_exercise_marker_reads_short_standalone_headings():
 
 
 def test_in_environment_blocks_only_under_the_marker():
-    markers = [(10, 100.0, (1, 2), enrich._tier_rank((16.0, False)))]
+    markers: list[tuple[int, float, tuple[int, ...], tuple[float, int]]] = [
+        (10, 100.0, (1, 2), enrich._tier_rank((16.0, False)))
+    ]
     inside = _candidate("1.2.1 Deeper", 11)
     following = _candidate("1.3 Next", 12)
     assert enrich._in_environment(markers, inside)
@@ -2698,7 +2702,9 @@ def test_in_environment_blocks_only_under_the_marker():
 
 
 def test_in_environment_ignores_marker_below_candidate_tier():
-    markers = [(10, 100.0, (1, 2), enrich._tier_rank((12.0, False)))]
+    markers: list[tuple[int, float, tuple[int, ...], tuple[float, int]]] = [
+        (10, 100.0, (1, 2), enrich._tier_rank((12.0, False)))
+    ]
     assert not enrich._in_environment(markers, _candidate("1.2.1 Deeper", 11))
 
 
@@ -2714,7 +2720,7 @@ def test_subtree_title_quality_rejects_prose_and_math():
 def test_plan_subtree_skips_numbers_already_in_the_tree():
     parent = _subtree_parent("Chapter 1 Introduction", page=10)
     parent["children"] = [
-        {"title": "1.2 Existing", "pageNumber": 12, "confidence": 0.9, "children": []}
+        {"title": "1.2 Existing", "page_number": 12, "confidence": 0.9, "children": []}
     ]
     intervals = [[_candidate("1.1 New", 11), _candidate("1.2 Existing", 12)]]
     plan = enrich._plan_subtree(
@@ -2743,7 +2749,7 @@ def test_plan_subtree_skips_titles_already_on_the_page():
 def test_plan_subtree_requires_printed_depth_for_two_level_numbers():
     parent = _subtree_parent("Chapter 1 Introduction", page=10)
     parent["children"] = [
-        {"title": "1.1 Anchor", "pageNumber": 11, "confidence": 0.9, "children": []}
+        {"title": "1.1 Anchor", "page_number": 11, "confidence": 0.9, "children": []}
     ]
     intervals = [[_candidate("1.1.1 Deeper", 12)]]
     without = enrich._plan_subtree(
@@ -2776,7 +2782,7 @@ def test_induce_subtree_attaches_children_beneath_parent():
     headings = []
     page_texts = _page_texts_with(40, {})
     for index, parent in enumerate(parents, start=1):
-        page = parent["pageNumber"]
+        page = parent["page_number"]
         headings.append(_subtree_heading(parent["title"], page, 24.0, True))
         spans.append(_line_span(page, parent["title"], 24.0, True, top=50))
         page_texts[page - 1] = parent["title"] + "\n"
@@ -2871,7 +2877,7 @@ def test_collect_enrich_induces_numbered_subtree(monkeypatch, tmp_path: Path):
     pdf = _numbered_pdf(tmp_path)
     _patch_pipeline(monkeypatch, _subtree_book_texts(), _subtree_book_xml())
     result = enrich.collect_enrich(pdf)
-    info = result["stats"]["subtreeInduced"]
+    info = result["stats"]["subtree_induced"]
     assert info is not None
     assert info["tier"] == [16.0, False]
     assert [entry["title"] for entry in info["added"]] == [
@@ -2883,7 +2889,7 @@ def test_collect_enrich_induces_numbered_subtree(monkeypatch, tmp_path: Path):
     assert [root["title"] for root in roots] == ["1 Alpha", "2 Beta", "3 Gamma"]
     assert [child["title"] for child in roots[0]["children"]] == ["1.1 First Section"]
     assert all(
-        child["pageNumber"] == root["pageNumber"] + 1
+        child["page_number"] == root["page_number"] + 1
         for root, child in zip(
             roots, [root["children"][0] for root in roots], strict=True
         )
@@ -2894,7 +2900,7 @@ def test_collect_enrich_subtree_respects_max_depth(monkeypatch, tmp_path: Path):
     pdf = _numbered_pdf(tmp_path)
     _patch_pipeline(monkeypatch, _subtree_book_texts(), _subtree_book_xml())
     result = enrich.collect_enrich(pdf, max_depth=1)
-    info = result["stats"]["subtreeInduced"]
+    info = result["stats"]["subtree_induced"]
     assert info is not None and info["added"] == []
     assert all(not root["children"] for root in result["entries"])
 
@@ -2902,19 +2908,20 @@ def test_collect_enrich_subtree_respects_max_depth(monkeypatch, tmp_path: Path):
 def test_collect_enrich_skips_subtree_on_degenerate_spans(
     monkeypatch, sample_pdf_with_toc: Path
 ):
-    monkeypatch.setattr(enrich, "_require", lambda name: None)
+    monkeypatch.setattr(_shared, "_require", lambda name: None)
     monkeypatch.setattr(
-        enrich, "read_page_text", lambda path, *args, **kwargs: ["", "text"]
+        sources, "read_page_text", lambda path, *args, **kwargs: ["", "text"]
     )
     monkeypatch.setattr(
-        enrich, "read_spans", lambda path, *args, **kwargs: _ocr_spans()
+        sources, "read_spans", lambda path, *args, **kwargs: _ocr_spans()
     )
     calls: list[int] = []
-    monkeypatch.setattr(
-        enrich,
-        "induce_subtree",
-        lambda *args, **kwargs: calls.append(1) or ([], {}),
-    )
+
+    def fake_induce_subtree(*args, **kwargs):
+        calls.append(1)
+        return [], {}
+
+    monkeypatch.setattr(subtree, "induce_subtree", fake_induce_subtree)
     enrich.collect_enrich(sample_pdf_with_toc)
     assert calls == []
 
@@ -2932,15 +2939,15 @@ def _reconciled_record(
 ) -> dict:
     return {
         "title": title,
-        "pageNumber": page,
+        "page_number": page,
         "level": 1,
         "confidence": 0.5,
         "evidence": {
-            "pageMapping": mapping,
-            "titleSimilarity": similarity,
-            "levelSource": "toc-prefix",
-            "tocLevel": 1,
-            "headingLevel": 1,
+            "page_mapping": mapping,
+            "title_similarity": similarity,
+            "level_source": "toc-prefix",
+            "toc_level": 1,
+            "heading_level": 1,
         },
     }
 
@@ -2951,12 +2958,12 @@ def test_apply_record_provenance_confirms_body_match():
     enrich._apply_record_provenance([record], pages, False, 3)
     evidence = record["evidence"]
     assert evidence["provenance"] == confidence.RECONCILED_CONFIRMED
-    assert evidence["bodyConfirmed"] is True
+    assert evidence["body_confirmed"] is True
     assert (
         record["confidence"]
         == confidence.CALIBRATION[confidence.RECONCILED_CONFIRMED][0]
     )
-    assert record["levelConfidence"] >= 0.8
+    assert record["level_confidence"] >= 0.8
 
 
 def test_apply_record_provenance_maps_without_body_match():
@@ -2964,7 +2971,7 @@ def test_apply_record_provenance_maps_without_body_match():
     pages = ["", "", "unrelated body text\n"]
     enrich._apply_record_provenance([record], pages, False, 3)
     assert record["evidence"]["provenance"] == confidence.RECONCILED_MAPPED
-    assert record["evidence"]["bodyConfirmed"] is False
+    assert record["evidence"]["body_confirmed"] is False
     assert record["confidence"] >= 0.8
 
 
@@ -2972,23 +2979,23 @@ def test_apply_record_provenance_marks_unmapped_low():
     record = _reconciled_record(mapping="none")
     enrich._apply_record_provenance([record], ["", "", "text"], False, 3)
     assert record["evidence"]["provenance"] == confidence.RECONCILED_MAPPED
-    assert record["evidence"]["calibrationBucket"] == 2
+    assert record["evidence"]["calibration_bucket"] == 2
     assert record["confidence"] < 0.8
 
 
 def _snap_record(printed: int, page: int, similarity: float = 0.9) -> dict:
     return {
         "title": f"Chapter {printed}",
-        "pageNumber": page,
+        "page_number": page,
         "level": 1,
         "confidence": 0.1,
         "evidence": {
-            "printedPage": str(printed),
-            "pageMapping": "printed-numbers",
-            "titleSimilarity": similarity,
-            "levelSource": "toc-indent",
-            "tocLevel": 1,
-            "headingLevel": None,
+            "printed_page": str(printed),
+            "page_mapping": "printed-numbers",
+            "title_similarity": similarity,
+            "level_source": "toc-indent",
+            "toc_level": 1,
+            "heading_level": None,
         },
     }
 
@@ -3000,10 +3007,10 @@ def test_apply_record_provenance_snaps_against_book_median_offset():
     enrich._apply_record_provenance(records, ["body"] * 50, True, 3)
     # The middle record has consistent siblings on both sides.
     assert records[1]["evidence"]["provenance"] == confidence.SNAPPED_CONSISTENT
-    assert records[1]["evidence"]["calibrationBucket"] == 0
+    assert records[1]["evidence"]["calibration_bucket"] == 0
     for record in (records[0], records[2]):
         assert record["evidence"]["provenance"] == confidence.SNAPPED_CONSISTENT
-        assert record["evidence"]["calibrationBucket"] == 1
+        assert record["evidence"]["calibration_bucket"] == 1
     assert isolated["evidence"]["provenance"] == confidence.SNAPPED_ISOLATED
     assert isolated["confidence"] < 0.8
 
@@ -3017,7 +3024,7 @@ def test_apply_record_provenance_near_unbracketed_snap():
     near = _snap_record(30, 41, similarity=0.95)
     enrich._apply_record_provenance(records + [near], ["body"] * 60, True, 3)
     assert near["evidence"]["provenance"] == confidence.SNAPPED_CONSISTENT
-    assert near["evidence"]["calibrationBucket"] == 1
+    assert near["evidence"]["calibration_bucket"] == 1
     assert near["confidence"] >= 0.8
 
 
@@ -3058,24 +3065,24 @@ def test_build_entry_tree_keeps_level_confidence():
     records = [
         {
             "title": "A",
-            "pageNumber": 1,
+            "page_number": 1,
             "level": 1,
             "confidence": 0.9,
-            "levelConfidence": 0.42,
+            "level_confidence": 0.42,
             "evidence": {},
         }
     ]
     tree = enrich.build_entry_tree(records, 3)
-    assert tree[0]["levelConfidence"] == 0.42
+    assert tree[0]["level_confidence"] == 0.42
 
 
 def test_level_confidence_never_prunes():
     tree = [
         {
             "title": "A",
-            "pageNumber": 1,
+            "page_number": 1,
             "confidence": 0.9,
-            "levelConfidence": 0.05,
+            "level_confidence": 0.05,
             "children": [],
             "evidence": {},
         }
@@ -3084,11 +3091,11 @@ def test_level_confidence_never_prunes():
 
 
 def test_fill_empty_titles_keeps_the_tree():
-    entries = [
+    entries: list[dict[str, Any]] = [
         {
             "title": "",
-            "pageNumber": 3,
-            "children": [{"title": " ", "pageNumber": 4, "children": []}],
+            "page_number": 3,
+            "children": [{"title": " ", "page_number": 4, "children": []}],
         }
     ]
     filled: list[str] = []

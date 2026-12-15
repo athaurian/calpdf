@@ -282,7 +282,7 @@ def _raise_for_ocrmypdf(result: subprocess.CompletedProcess[str]) -> None:
     if code == 0:
         return
     tail = _stderr_tail(result.stderr)
-    detail = {"exitCode": code, "stderrTail": tail}
+    detail = {"exit_code": code, "stderr_tail": tail}
     if code == 8:
         raise CalpdfError(
             "Input PDF is encrypted. Decrypt it first, for example with "
@@ -339,7 +339,7 @@ def read_page_text(input_pdf: Path) -> list[str]:
         raise CalpdfError(
             _failure_message("pdftotext", proc.returncode, tail),
             ErrorCode.TOOL_FAILED,
-            {"exitCode": proc.returncode, "stderrTail": tail},
+            {"exit_code": proc.returncode, "stderr_tail": tail},
         )
     with pikepdf.open(input_pdf) as pdf:
         count = len(pdf.pages)
@@ -384,7 +384,7 @@ def ocr_page(
         raise CalpdfError(
             f"Page {page} is outside the 1-{page_count} range.",
             ErrorCode.ARGUMENT,
-            {"page": page, "pageCount": page_count},
+            {"page": page, "page_count": page_count},
         )
     workdir.mkdir(parents=True, exist_ok=True)
     out_pdf = workdir / f"page-{page:05d}-ocr.pdf"
@@ -744,7 +744,7 @@ def _collect_region_ocr(
                     "pdftoppm", render.returncode, _stderr_tail(render.stderr)
                 ),
                 ErrorCode.TOOL_FAILED,
-                {"tool": "pdftoppm", "exitCode": render.returncode},
+                {"tool": "pdftoppm", "exit_code": render.returncode},
             )
         recognized = _run_command(
             _tesseract_command(tesseract_bin, png, lang, psm=psm, oem=oem),
@@ -758,7 +758,7 @@ def _collect_region_ocr(
                     _stderr_tail(recognized.stderr),
                 ),
                 ErrorCode.TOOL_FAILED,
-                {"tool": "tesseract", "exitCode": recognized.returncode},
+                {"tool": "tesseract", "exit_code": recognized.returncode},
             )
         text = recognized.stdout.strip()
 
@@ -775,23 +775,23 @@ def _collect_region_ocr(
             page_text.append({"page": index, "source": _SOURCE_TEXT, "text": ""})
     version_lines = _backend_version(tesseract_bin).splitlines()
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": page_count,
         "backend": "tesseract",
-        "backendVersion": version_lines[0] if version_lines else "unknown",
+        "backend_version": version_lines[0] if version_lines else "unknown",
         "language": lang,
         "lang": lang,
         "mode": "region",
         "dpi": dpi,
         "bbox": [x, y, width, height],
-        "ocrPages": [page_number],
-        "skippedPages": [
+        "ocr_pages": [page_number],
+        "skipped_pages": [
             index for index in range(1, page_count + 1) if index != page_number
         ],
-        "pageText": page_text,
+        "page_text": page_text,
         "output": None,
-        "inPlace": False,
+        "in_place": False,
         "backup": None,
         "warnings": warnings,
     }
@@ -1072,7 +1072,7 @@ def _layout_aware_page(
                     "pdftoppm", render.returncode, _stderr_tail(render.stderr)
                 ),
                 ErrorCode.TOOL_FAILED,
-                {"tool": "pdftoppm", "exitCode": render.returncode},
+                {"tool": "pdftoppm", "exit_code": render.returncode},
             )
         with Image.open(png) as opened:
             image = opened.convert("RGB")
@@ -1089,7 +1089,7 @@ def _layout_aware_page(
                     _stderr_tail(recognized.stderr),
                 ),
                 ErrorCode.TOOL_FAILED,
-                {"tool": "tesseract", "exitCode": recognized.returncode},
+                {"tool": "tesseract", "exit_code": recognized.returncode},
             )
         lines = _tsv_lines(_tsv_records(recognized.stdout))
         tables_probe: list[Any] = []
@@ -1328,10 +1328,10 @@ def collect_layout_ocr(
                 "page": number,
                 "source": source,
                 "text": text,
-                "regionCount": regions,
+                "region_count": regions,
             }
             if old.strip() and old != text:
-                entry["originalText"] = old
+                entry["original_text"] = old
             page_text.append(entry)
             ocr_pages.append(number)
     finally:
@@ -1345,23 +1345,23 @@ def collect_layout_ocr(
 
     version_lines = _backend_version(tesseract_bin).splitlines()
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": page_count,
         "backend": "tesseract",
-        "backendVersion": version_lines[0] if version_lines else "unknown",
+        "backend_version": version_lines[0] if version_lines else "unknown",
         "language": lang,
         "lang": lang,
         "mode": mode,
         "dpi": dpi,
-        "layoutAware": True,
+        "layout_aware": True,
         "psm": psm,
         "oem": oem,
-        "ocrPages": ocr_pages,
-        "skippedPages": skipped_pages,
-        "pageText": page_text,
+        "ocr_pages": ocr_pages,
+        "skipped_pages": skipped_pages,
+        "page_text": page_text,
         "output": None,
-        "inPlace": False,
+        "in_place": False,
         "backup": None,
         "warnings": warnings,
     }
@@ -1709,7 +1709,7 @@ def collect_ocr(
             raise CalpdfError(
                 "ocrmypdf produced no output PDF.",
                 ErrorCode.TOOL_FAILED,
-                {"exitCode": result.returncode},
+                {"exit_code": result.returncode},
             )
         if low_text:
             refined = workdir / "ocr-refined.pdf"
@@ -1758,7 +1758,7 @@ def collect_ocr(
             # force and the min-text second pass replace the old layer, so
             # keep the original text in the report instead of losing it.
             if old.strip() and old != new:
-                entry["originalText"] = old
+                entry["original_text"] = old
             page_text.append(entry)
             if source in _OCR_SOURCES:
                 ocr_pages.append(index)
@@ -1811,26 +1811,26 @@ def collect_ocr(
         )
 
     report: dict[str, Any] = {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": page_count,
         "backend": "ocrmypdf",
-        "backendVersion": version,
+        "backend_version": version,
         "language": lang,
         "lang": lang,
         "mode": mode,
         "dpi": dpi,
-        "ocrPages": ocr_pages,
-        "skippedPages": skipped_pages,
-        "pageText": page_text,
+        "ocr_pages": ocr_pages,
+        "skipped_pages": skipped_pages,
+        "page_text": page_text,
         "output": str(output_path) if output_path is not None else None,
-        "inPlace": in_place,
+        "in_place": in_place,
         "backup": str(backup) if backup is not None else None,
         "warnings": warnings,
     }
     if ocr_images:
-        report["imageText"] = image_text
-        report["imageOcrPages"] = sorted({entry["page"] for entry in image_text})
+        report["image_text"] = image_text
+        report["image_ocr_pages"] = sorted({entry["page"] for entry in image_text})
     return report
 
 
@@ -1844,9 +1844,9 @@ def render_text(result: dict[str, Any]) -> str:
     lines: list[str] = []
     region = "bbox" in result
     if region:
-        page = result["ocrPages"][0] if result["ocrPages"] else 0
+        page = result["ocr_pages"][0] if result["ocr_pages"] else 0
         lines.append(f"===== page {page} region bbox={result['bbox']} =====")
-    for entry in result["pageText"]:
+    for entry in result["page_text"]:
         if region:
             if not entry["text"]:
                 continue
@@ -1957,7 +1957,7 @@ def ocr(
         "--ocr-images",
         help=(
             "OCR images embedded in the selected pages and report their text "
-            "in imageText, without rasterizing the whole page."
+            "in image_text, without rasterizing the whole page."
         ),
     ),
     min_text_chars: int = typer.Option(

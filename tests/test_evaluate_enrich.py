@@ -17,7 +17,7 @@ def harness() -> Any:
 
 
 def _entry(title: str, page: int, children: list[dict] | None = None) -> dict:
-    return {"title": title, "pageNumber": page, "children": children or []}
+    return {"title": title, "page_number": page, "children": children or []}
 
 
 def test_level_metric_ignores_unmatched_part(harness: Any):
@@ -74,15 +74,15 @@ def test_headings_only_flag_is_forwarded(harness: Any, monkeypatch):
         captured.update(kwargs)
         return {
             "entries": [],
-            "tocPages": [],
-            "pageMapping": {"source": "none"},
+            "toc_pages": [],
+            "page_mapping": {"source": "none"},
         }
 
     monkeypatch.setattr(harness.enrich, "collect_enrich", fake_collect)
     monkeypatch.setattr(
         harness,
         "read_toc",
-        lambda path: [{"title": "A", "pageNumber": 1, "children": []}],
+        lambda path: [{"title": "A", "page_number": 1, "children": []}],
     )
     args = harness.parse_args(["--headings-only", "book.pdf"])
     harness.evaluate_book(Path("book.pdf"), args)
@@ -93,16 +93,16 @@ def test_subtree_audit_measures_induced_entries(harness: Any, monkeypatch):
     def fake_collect(path: Path, **kwargs: Any) -> dict:
         return {
             "entries": [],
-            "tocPages": [],
-            "pageMapping": {"source": "page-labels"},
+            "toc_pages": [],
+            "page_mapping": {"source": "page-labels"},
             "stats": {
-                "subtreeInduced": {
+                "subtree_induced": {
                     "parents": 4,
                     "chapters": 4,
                     "tier": [16.0, False],
                     "added": [
-                        {"title": "1.1 Section", "pageNumber": 11},
-                        {"title": "1.2 Unlisted", "pageNumber": 12},
+                        {"title": "1.1 Section", "page_number": 11},
+                        {"title": "1.2 Unlisted", "page_number": 12},
                     ],
                 }
             },
@@ -115,9 +115,9 @@ def test_subtree_audit_measures_induced_entries(harness: Any, monkeypatch):
         lambda path: [
             {
                 "title": "Chapter 1",
-                "pageNumber": 10,
+                "page_number": 10,
                 "children": [
-                    {"title": "1.1 Section", "pageNumber": 11, "children": []}
+                    {"title": "1.1 Section", "page_number": 11, "children": []}
                 ],
             }
         ],
@@ -243,8 +243,8 @@ def test_evaluate_book_uses_icdar_ground_truth(
     def fake_collect(path: Path, **kwargs: Any) -> dict:
         return {
             "entries": [_entry("Part One", 1)],
-            "tocPages": [2],
-            "pageMapping": {"source": "labels"},
+            "toc_pages": [2],
+            "page_mapping": {"source": "labels"},
         }
 
     monkeypatch.setattr(harness.enrich, "collect_enrich", fake_collect)
@@ -266,8 +266,8 @@ def test_evaluate_book_skips_unknown_icdar_book(
         "collect_enrich",
         lambda path, **kwargs: {
             "entries": [],
-            "tocPages": [],
-            "pageMapping": {"source": "none"},
+            "toc_pages": [],
+            "page_mapping": {"source": "none"},
         },
     )
     args = harness.parse_args(["--icdar-xml", str(xml), str(tmp_path)])
@@ -396,12 +396,12 @@ def test_evaluate_book_diagnostics_funnel(harness: Any, monkeypatch):
     def fake_collect(path: Path, **kwargs: Any) -> dict:
         return {
             "entries": [_entry("Introduction", 5)],
-            "tocPages": [2, 3],
-            "pageMapping": {"source": "printed-numbers"},
+            "toc_pages": [2, 3],
+            "page_mapping": {"source": "printed-numbers"},
             "stats": {
-                "parsedEntries": 4,
-                "parsedDepth": 0,
-                "mappedEntries": 3,
+                "parsed_entries": 4,
+                "parsed_depth": 0,
+                "mapped_entries": 3,
                 "matched": 2,
                 "kept": 1,
             },
@@ -438,8 +438,8 @@ def test_default_mode_has_no_diagnostics_fields(harness: Any, monkeypatch):
         "collect_enrich",
         lambda path, **kwargs: {
             "entries": [_entry("Introduction", 5)],
-            "tocPages": [2],
-            "pageMapping": {"source": "none"},
+            "toc_pages": [2],
+            "page_mapping": {"source": "none"},
         },
     )
     monkeypatch.setattr(harness, "read_toc", lambda path: [_entry("Introduction", 5)])

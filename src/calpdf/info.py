@@ -77,13 +77,13 @@ def collect_info(input_pdf: Path) -> dict[str, Any]:
         top_level, total = _count_outline(pdf)
 
         info: dict[str, Any] = {
-            "schemaVersion": 1,
+            "schema_version": 1,
             "file": str(input_pdf),
             "pages": total_pages,
             "version": version,
-            "sizeBytes": size_bytes,
-            "outline": {"topLevel": top_level, "total": total},
-            "pagesDetail": pages_detail,
+            "size_bytes": size_bytes,
+            "outline": {"top_level": top_level, "total": total},
+            "pages_detail": pages_detail,
         }
         return info
 
@@ -94,13 +94,13 @@ def _render_text(info: dict[str, Any]) -> str:
     lines.append(f"File: {info['file']}")
     lines.append(f"Pages: {info['pages']}")
     lines.append(f"Version: {info['version']}")
-    lines.append(f"Size: {output.format_size(info['sizeBytes'])}")
+    lines.append(f"Size: {output.format_size(info['size_bytes'])}")
     outline = info["outline"]
     lines.append(
-        f"Bookmarks: {outline['total']} total ({outline['topLevel']} top-level)"
+        f"Bookmarks: {outline['total']} total ({outline['top_level']} top-level)"
     )
     lines.append("Page sizes:")
-    for entry in info["pagesDetail"][:5]:
+    for entry in info["pages_detail"][:5]:
         lines.append(
             f"  Page {entry['number']}: {entry['width']:.1f}"
             f"x{entry['height']:.1f} pt, rotate {entry['rotate']}"

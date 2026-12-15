@@ -242,16 +242,16 @@ class TestFieldInventory:
     def test_reports_types_values_and_pages(self, form_pdf: Path):
         payload = forms.read_form_fields(form_pdf)
 
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 1
         assert payload["xfa"] is False
         fields = {field["name"]: field for field in payload["fields"]}
 
         assert fields["name"]["type"] == "text"
         assert fields["name"]["value"] == "Alice"
-        assert fields["name"]["defaultValue"] == ""
+        assert fields["name"]["default_value"] == ""
         assert fields["name"]["page"] == 1
         assert fields["name"]["required"] is True
-        assert fields["name"]["readOnly"] is False
+        assert fields["name"]["read_only"] is False
 
         assert fields["agree"]["type"] == "checkbox"
         assert fields["agree"]["value"] == "/Off"
@@ -269,7 +269,7 @@ class TestFieldInventory:
         assert fields["country"]["options"] == ["USA", "Canada"]
         assert fields["country"]["value"] == "USA"
 
-        assert fields["locked"]["readOnly"] is True
+        assert fields["locked"]["read_only"] is True
         assert fields["signature"]["type"] == "signature"
         assert fields["signature"]["page"] == 2
 
@@ -330,7 +330,7 @@ class TestFill:
         )
 
         assert payload["applied"] == {"name": "Bob", "agree": "/Yes"}
-        assert payload["inPlace"] is False
+        assert payload["in_place"] is False
         assert payload["backup"] is None
         assert payload["output"] == str(output_path.resolve())
 
@@ -426,7 +426,7 @@ class TestFill:
 
         payload = forms.fill_form_data(form_pdf, {"name": "InPlace"}, in_place=True)
 
-        assert payload["inPlace"] is True
+        assert payload["in_place"] is True
         assert payload["backup"] == str(backup)
         assert backup.read_bytes() == original
         assert form_pdf.read_bytes() != original
@@ -514,7 +514,7 @@ class TestFlatten:
         with pikepdf.open(output_path) as pdf:
             assert "/AcroForm" not in pdf.Root
             for page in pdf.pages:
-                annotations = page.obj.get("/Annots", [])
+                annotations = page.obj.get("/Annots", pikepdf.Array())
                 assert all(
                     annotation.get("/Subtype") != pikepdf.Name("/Widget")
                     for annotation in annotations
@@ -626,7 +626,7 @@ class TestCLI:
         allowed = runner.invoke(cli_app, [*args, "--decrypt-in-place"])
 
         assert allowed.exit_code == 0, allowed.output
-        assert json.loads(allowed.output)["inPlace"] is True
+        assert json.loads(allowed.output)["in_place"] is True
 
     def test_signed_input_is_refused(self, signed_pdf: Path, tmp_path: Path):
         data_file = tmp_path / "data.json"

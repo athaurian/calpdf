@@ -153,9 +153,9 @@ class TestCollectSearch:
     def test_json_shape_and_ordering(self, tmp_path: Path):
         pdf = make_text_pdf(tmp_path / "doc.pdf", ["alpha beta", "alpha", "beta alpha"])
         result = collect_search(pdf, "alpha")
-        assert result["schemaVersion"] == 1
+        assert result["schema_version"] == 1
         assert set(result) == {
-            "schemaVersion",
+            "schema_version",
             "file",
             "query",
             "options",
@@ -165,10 +165,10 @@ class TestCollectSearch:
         }
         assert set(result["options"]) == {
             "regex",
-            "caseSensitive",
+            "case_sensitive",
             "pages",
             "context",
-            "maxResults",
+            "max_results",
         }
         assert set(result["matches"][0]) == {
             "page",

@@ -32,7 +32,7 @@ class AuditFormat(StrEnum):
 def _flatten(entries: list[dict[str, Any]], depth: int = 1) -> list[tuple[Any, int]]:
     flat: list[tuple[Any, int]] = []
     for entry in entries:
-        flat.append((entry.get("pageNumber"), depth))
+        flat.append((entry.get("page_number"), depth))
         flat.extend(_flatten(entry.get("children") or [], depth + 1))
     return flat
 
@@ -56,21 +56,21 @@ def collect_audit(input_pdf: Path, min_coverage: float = 0.15) -> dict[str, Any]
     return {
         "file": str(input_pdf),
         "pages": pages,
-        "sizeBytes": input_pdf.stat().st_size,
+        "size_bytes": input_pdf.stat().st_size,
         "outline": {
-            "topLevel": len(entries),
+            "top_level": len(entries),
             "total": len(flat),
-            "maxDepth": max((depth for _, depth in flat), default=0),
+            "max_depth": max((depth for _, depth in flat), default=0),
         },
         "targets": len(targets),
-        "uniqueTargets": len(unique),
+        "unique_targets": len(unique),
         "coverage": round(len(unique) / pages, 4),
-        "per100Pages": round(len(flat) / pages * 100, 2),
-        "firstTarget": unique[0] if unique else None,
-        "lastTarget": unique[-1] if unique else None,
-        "maxGap": max(gaps) if gaps else pages,
-        "medianGap": int(statistics.median(gaps)) if gaps else None,
-        "belowThreshold": len(unique) / pages < min_coverage,
+        "per100_pages": round(len(flat) / pages * 100, 2),
+        "first_target": unique[0] if unique else None,
+        "last_target": unique[-1] if unique else None,
+        "max_gap": max(gaps) if gaps else pages,
+        "median_gap": int(statistics.median(gaps)) if gaps else None,
+        "below_threshold": len(unique) / pages < min_coverage,
     }
 
 
@@ -105,12 +105,14 @@ def _summary(
     ok = [r for r in records if "error" not in r]
     return {
         "files": len(records),
-        "belowThreshold": sum(1 for r in ok if r["belowThreshold"]),
+        "below_threshold": sum(1 for r in ok if r["below_threshold"]),
         "errors": error_count,
-        "medianCoverage": round(statistics.median([r["coverage"] for r in ok]), 4)
+        "median_coverage": round(statistics.median([r["coverage"] for r in ok]), 4)
         if ok
         else None,
-        "medianPer100Pages": round(statistics.median([r["per100Pages"] for r in ok]), 2)
+        "median_per100_pages": round(
+            statistics.median([r["per100_pages"] for r in ok]), 2
+        )
         if ok
         else None,
         "threshold": threshold,
@@ -122,17 +124,17 @@ def _render_text(
 ) -> str:
     threshold_pct = summary["threshold"] * 100
     lines = [
-        f"Audited {summary['files']} PDFs: {summary['belowThreshold']} below "
+        f"Audited {summary['files']} PDFs: {summary['below_threshold']} below "
         f"{threshold_pct:.1f}% coverage, {summary['errors']} unreadable. "
-        f"Median coverage {summary['medianCoverage'] * 100:.1f}%, median "
-        f"{summary['medianPer100Pages']:.2f} bookmarks/100 pages."
+        f"Median coverage {summary['median_coverage'] * 100:.1f}%, median "
+        f"{summary['median_per100_pages']:.2f} bookmarks/100 pages."
     ]
 
-    rows = [r for r in records if "error" in r or show_all or r["belowThreshold"]]
+    rows = [r for r in records if "error" in r or show_all or r["below_threshold"]]
     if rows:
         header = (
             f"{'pages':>5}  {'bm':>4}  {'top':>3}  {'dep':>3}  {'uniq':>4}  "
-            f"{'cov%':>6}  {'/100p':>5}  {'maxGap':>6}  file"
+            f"{'cov%':>6}  {'/100p':>5}  {'max_gap':>6}  file"
         )
         lines.extend(["", header, "-" * len(header)])
         for record in rows:
@@ -141,13 +143,13 @@ def _render_text(
                 continue
             lines.append(
                 f"{record['pages']:>5}  {record['outline']['total']:>4}  "
-                f"{record['outline']['topLevel']:>3}  "
-                f"{record['outline']['maxDepth']:>3}  "
-                f"{record['uniqueTargets']:>4}  {record['coverage'] * 100:>6.1f}  "
-                f"{record['per100Pages']:>5.2f}  {record['maxGap']:>6}  "
+                f"{record['outline']['top_level']:>3}  "
+                f"{record['outline']['max_depth']:>3}  "
+                f"{record['unique_targets']:>4}  {record['coverage'] * 100:>6.1f}  "
+                f"{record['per100_pages']:>5.2f}  {record['max_gap']:>6}  "
                 f"{record['file']}"
             )
-    if not show_all and summary["belowThreshold"]:
+    if not show_all and summary["below_threshold"]:
         lines.extend(["", "Use --all to list every PDF."])
     return "\n".join(lines)
 
@@ -228,7 +230,7 @@ def main(
 
         if fmt == AuditFormat.json:
             text = json.dumps(
-                {"schemaVersion": 1, "summary": summary, "files": records},
+                {"schema_version": 1, "summary": summary, "files": records},
                 indent=2,
                 ensure_ascii=False,
             )

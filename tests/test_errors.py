@@ -19,10 +19,10 @@ runner = CliRunner()
 def _reset_error_mode(monkeypatch):
     """Keep the process-wide error mode from leaking between tests."""
     monkeypatch.delenv("CALPDF_JSON_ERRORS", raising=False)
-    errors.configure(json_errors=False)
+    errors.configure(json_errors=None)
     yield
     monkeypatch.delenv("CALPDF_JSON_ERRORS", raising=False)
-    errors.configure(json_errors=False)
+    errors.configure(json_errors=None)
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def json_mode():
     """Enable the JSON envelope for one test."""
     errors.configure(json_errors=True)
     yield
-    errors.configure(json_errors=False)
+    errors.configure(json_errors=None)
 
 
 def _envelope(capsys) -> dict:
@@ -53,10 +53,21 @@ class TestErrorCode:
         assert ErrorCode.UNKNOWN == "CALPDF-E000"
 
     def test_values_are_unique(self):
-        values = [
-            value for name, value in vars(ErrorCode).items() if not name.startswith("_")
-        ]
+        values = [member.value for member in ErrorCode]
+        assert len(values) == 10
         assert len(values) == len(set(values))
+
+    def test_members_are_strings(self):
+        assert isinstance(ErrorCode.INPUT, str)
+        assert ErrorCode.INPUT == "CALPDF-E001"
+        assert ErrorCode.INPUT.value == "CALPDF-E001"
+
+    def test_envelope_code_is_plain_str(self):
+        exc = CalpdfError("missing", code=ErrorCode.INPUT)
+        assert type(exc.code) is str
+        code = exc.to_dict()["error"]["code"]
+        assert type(code) is str
+        assert code == "CALPDF-E001"
 
 
 class TestCalpdfError:
@@ -68,7 +79,7 @@ class TestCalpdfError:
     def test_to_dict(self):
         exc = CalpdfError("missing", code=ErrorCode.INPUT, detail={"path": "book.pdf"})
         assert exc.to_dict() == {
-            "schemaVersion": 1,
+            "schema_version": 2,
             "error": {
                 "code": "CALPDF-E001",
                 "message": "missing",
@@ -89,7 +100,7 @@ class TestEmit:
         errors.emit(CalpdfError("boom", code=ErrorCode.WRITE, detail={"path": "x"}))
         payload = _envelope(capsys)
         assert payload == {
-            "schemaVersion": 1,
+            "schema_version": 2,
             "error": {
                 "code": "CALPDF-E007",
                 "message": "boom",
@@ -120,7 +131,7 @@ class TestEmit:
         errors.emit(ToolFailedError("qpdf", exit_code=8, stderr="damaged xref"))
         payload = _envelope(capsys)
         assert payload["error"]["code"] == ErrorCode.TOOL_FAILED
-        assert payload["error"]["detail"]["exitCode"] == 8
+        assert payload["error"]["detail"]["exit_code"] == 8
         assert payload["error"]["detail"]["reason"] == "tool_failed"
         assert "8" in payload["error"]["message"]
 
@@ -128,7 +139,7 @@ class TestEmit:
         errors.emit(ToolFailedError("ocrmypdf", timed_out=True))
         payload = _envelope(capsys)
         assert payload["error"]["code"] == ErrorCode.TIMEOUT
-        assert payload["error"]["detail"] == {"reason": "timeout", "timedOut": True}
+        assert payload["error"]["detail"] == {"reason": "timeout", "timed_out": True}
 
     def test_custom_code_attribute_wins(self, json_mode, capsys):
         exc = CalpdfError("custom", code="CALPDF-CUSTOM")
@@ -207,7 +218,7 @@ class TestCliEnvelope:
 
         assert result.exit_code == 1
         payload = _cli_envelope(result.output)
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 2
         assert payload["error"]["code"] == ErrorCode.INPUT
         assert payload["error"]["detail"]["path"].endswith("missing.pdf")
 
@@ -338,3 +349,38 @@ class TestRunEntryPoint:
         with pytest.raises(SystemExit) as excinfo:
             cli.run()
         assert excinfo.value.code == 3
+
+
+class TestEnvelopeUnification:
+    def test_to_dict_and_emit_share_one_envelope(self, json_mode, capsys):
+        exc = CalpdfError("")  # empty message falls back to the class name
+        expected = errors.to_envelope(exc)
+        assert exc.to_dict() == expected
+        assert exc.to_envelope() == expected
+        assert expected["error"]["message"] == "CalpdfError"
+        errors.emit(exc)
+        assert _envelope(capsys) == expected
+
+    def test_detail_is_copied_at_construction_and_in_envelope(self):
+        detail = {"path": "book.pdf"}
+        exc = CalpdfError("missing", code=ErrorCode.INPUT, detail=detail)
+        detail["path"] = "other.pdf"
+        assert exc.detail == {"path": "book.pdf"}
+        envelope = exc.to_dict()
+        envelope["error"]["detail"]["path"] = "changed.pdf"
+        assert exc.detail == {"path": "book.pdf"}
+
+    def test_emit_uses_injected_stream(self, json_mode):
+        import io
+
+        stream = io.StringIO()
+        errors.emit(CalpdfError("boom", code=ErrorCode.WRITE), stream=stream)
+        payload = json.loads(stream.getvalue())
+        assert payload["error"]["code"] == "CALPDF-E007"
+
+    def test_emit_human_mode_uses_injected_stream(self):
+        import io
+
+        stream = io.StringIO()
+        errors.emit(CalpdfError("boom"), stream=stream)
+        assert stream.getvalue() == "Error: boom\n"

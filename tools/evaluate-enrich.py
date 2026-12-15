@@ -235,7 +235,7 @@ def _icdar_entries(element: ET.Element) -> list[dict[str, Any]]:
     title = (element.get("title") or "").strip()
     page = element.get("page") or ""
     if title and page.isdigit():
-        return [{"title": title, "pageNumber": int(page), "children": children}]
+        return [{"title": title, "page_number": int(page), "children": children}]
     return children
 
 
@@ -271,19 +271,19 @@ def flatten(
         flat = []
     for entry in entries:
         index = len(flat)
-        page = entry.get("pageNumber")
+        page = entry.get("page_number")
         if isinstance(page, int) and page >= 1:
             evidence = entry.get("evidence") or {}
             flat.append(
                 {
                     "title": entry.get("title", ""),
-                    "pageNumber": page,
+                    "page_number": page,
                     "level": level,
                     "confidence": entry.get("confidence"),
                     "parent": parent,
                     "provenance": evidence.get("provenance"),
-                    "bucket": evidence.get("calibrationBucket"),
-                    "levelConfidence": entry.get("levelConfidence"),
+                    "bucket": evidence.get("calibration_bucket"),
+                    "level_confidence": entry.get("level_confidence"),
                 }
             )
             child_parent = index
@@ -312,8 +312,8 @@ def match_entries(
             if similarity < TITLE_THRESHOLD:
                 continue
             distance = abs(
-                proposed[proposed_index]["pageNumber"]
-                - reference[reference_index]["pageNumber"]
+                proposed[proposed_index]["page_number"]
+                - reference[reference_index]["page_number"]
             )
             pairs.append((similarity, -distance, proposed_index, reference_index))
     pairs.sort(reverse=True)
@@ -414,8 +414,8 @@ def match_entries_fuzzy(
             if similarity < FUZZY_THRESHOLD:
                 continue
             distance = abs(
-                proposed[proposed_index]["pageNumber"]
-                - reference[reference_index]["pageNumber"]
+                proposed[proposed_index]["page_number"]
+                - reference[reference_index]["page_number"]
             )
             pairs.append((similarity, -distance, proposed_index, reference_index))
     pairs.sort(reverse=True)
@@ -473,7 +473,7 @@ def max_fuzzy_overlap(
 
 def monotonic_ratio(entries: list[dict[str, Any]]) -> float:
     """Fraction of adjacent entry page numbers that do not decrease."""
-    pages = [entry["pageNumber"] for entry in entries]
+    pages = [entry["page_number"] for entry in entries]
     pairs = list(zip(pages, pages[1:], strict=False))
     if not pairs:
         return 1.0
@@ -835,8 +835,8 @@ def evaluate_book(
         "link": link_correct,
         "level": level_correct,
         "complete": complete_correct,
-        "tocPages": result["tocPages"],
-        "mapping": result["pageMapping"]["source"],
+        "toc_pages": result["toc_pages"],
+        "mapping": result["page_mapping"]["source"],
         "unmatched": [
             proposal["title"]
             for index, proposal in enumerate(proposed)
@@ -855,12 +855,12 @@ def evaluate_book(
                 "book": f"{corpus}:{path.stem}",
                 "corpus": corpus,
                 "title": entry["title"],
-                "page": entry["pageNumber"],
+                "page": entry["page_number"],
                 "level": entry["level"],
                 "tier": entry.get("provenance"),
                 "bucket": entry.get("bucket"),
                 "confidence": entry.get("confidence"),
-                "levelConfidence": entry.get("levelConfidence"),
+                "level_confidence": entry.get("level_confidence"),
                 "matched": index in matched_proposed,
             }
             for index, entry in enumerate(proposed)
@@ -870,19 +870,19 @@ def evaluate_book(
 
     stats = result.get("stats") or {}
     fuzzy_matched = match_entries_fuzzy(proposed, reference, args.tolerance)
-    kept_origins = stats.get("keptOrigins") or {}
-    raw_parsed = stats.get("rawParsed") or []
+    kept_origins = stats.get("kept_origins") or {}
+    raw_parsed = stats.get("raw_parsed") or []
     parsed_titles = [pair[0] for pair in raw_parsed]
     raw_pages = [pair[1] for pair in raw_parsed]
     proposed_count = stats.get("kept", len(proposed))
-    parsed_count = stats.get("parsedEntries", 0)
-    mapped_count = stats.get("mappedEntries", 0)
+    parsed_count = stats.get("parsed_entries", 0)
+    mapped_count = stats.get("mapped_entries", 0)
     kept_from_toc = kept_origins.get("toc_matched", 0) + kept_origins.get(
         "toc_unmatched", 0
     )
-    first_toc_header = stats.get("firstTocHeader", "")
+    first_toc_header = stats.get("first_toc_header", "")
     funnel = {
-        "detected_toc_pages": len(result["tocPages"]),
+        "detected_toc_pages": len(result["toc_pages"]),
         "parsed_count": parsed_count,
         "post_map_count": mapped_count,
         "post_conf_count": stats.get("matched", 0),
@@ -903,16 +903,16 @@ def evaluate_book(
     record["title_fuzzy"] = len(fuzzy_matched)
     record["funnel"] = funnel
     record["pipeline"] = stats.get("pipeline")
-    record["min_record_confidence"] = stats.get("minRecordConfidence")
-    record["record_origins"] = stats.get("recordOrigins") or {}
-    record["pre_record_drops"] = stats.get("preRecordDrops") or {}
+    record["min_record_confidence"] = stats.get("min_record_confidence")
+    record["record_origins"] = stats.get("record_origins") or {}
+    record["pre_record_drops"] = stats.get("pre_record_drops") or {}
 
-    drops = stats.get("dropAudit") or []
+    drops = stats.get("drop_audit") or []
     by_origin: Counter[str] = Counter()
     origin_precision: dict[str, list[int]] = {}
     for origin in ("toc_matched", "toc_unmatched", "heading_only"):
         subset = [
-            {"title": drop["title"], "pageNumber": drop["pageNumber"]}
+            {"title": drop["title"], "page_number": drop["page_number"]}
             for drop in drops
             if drop["origin"] == origin
         ]
@@ -923,7 +923,7 @@ def evaluate_book(
     tier_drop_precision: dict[str, list[int]] = {}
     for tier in sorted({drop.get("provenance") or "none" for drop in drops}):
         subset = [
-            {"title": drop["title"], "pageNumber": drop["pageNumber"]}
+            {"title": drop["title"], "page_number": drop["page_number"]}
             for drop in drops
             if (drop.get("provenance") or "none") == tier
         ]
@@ -941,7 +941,7 @@ def evaluate_book(
         "depth_clamped": sum(
             1
             for drop in drops
-            if max(drop.get("tocLevel") or 0, drop.get("headingLevel") or 0)
+            if max(drop.get("toc_level") or 0, drop.get("heading_level") or 0)
             > args.max_depth
         ),
     }
@@ -961,7 +961,7 @@ def evaluate_book(
     for proposed_index, reference_index, _, distance in matched:
         if distance > args.tolerance:
             continue
-        value = proposed[proposed_index].get("levelConfidence")
+        value = proposed[proposed_index].get("level_confidence")
         if value is None:
             continue
         band = "high" if value >= 0.8 else "medium" if value >= 0.5 else "low"
@@ -977,12 +977,12 @@ def evaluate_book(
             bands[band][0] += 1
     record["level_confidence_audit"] = bands
 
-    recovered = stats.get("recoveredAudit") or []
+    recovered = stats.get("recovered_audit") or []
     recovered_by_origin: Counter[str] = Counter()
     recovered_precision: dict[str, list[int]] = {}
     for origin in ("toc_matched", "toc_unmatched"):
         subset = [
-            {"title": entry["title"], "pageNumber": entry["pageNumber"]}
+            {"title": entry["title"], "page_number": entry["page_number"]}
             for entry in recovered
             if entry["origin"] == origin
         ]
@@ -995,9 +995,9 @@ def evaluate_book(
         "origin_precision": recovered_precision,
     }
 
-    subtree = stats.get("subtreeInduced") or {}
+    subtree = stats.get("subtree_induced") or {}
     subtree_added = [
-        {"title": entry["title"], "pageNumber": entry["pageNumber"]}
+        {"title": entry["title"], "page_number": entry["page_number"]}
         for entry in subtree.get("added") or []
     ]
     matched_subtree = match_entries(subtree_added, reference, args.tolerance)
@@ -1013,7 +1013,7 @@ def evaluate_book(
         matched_reference = {item[1] for item in matched}
         fuzzy_reference = {item[1] for item in fuzzy_matched}
         reference_depth = max((entry["level"] for entry in reference), default=0)
-        parsed_depth = stats.get("parsedDepth", 0)
+        parsed_depth = stats.get("parsed_depth", 0)
         buckets: Counter[int] = Counter()
         for reference_index in range(len(reference)):
             if reference_index in matched_reference:
@@ -1021,7 +1021,7 @@ def evaluate_book(
             buckets[
                 recall_bucket(
                     fuzzy_matched=reference_index in fuzzy_reference,
-                    detected_toc=bool(result["tocPages"]),
+                    detected_toc=bool(result["toc_pages"]),
                     post_conf_count=funnel["post_conf_count"],
                     proposed_count=funnel["proposed_count"],
                     parsed_count=funnel["parsed_count"],
@@ -1035,7 +1035,8 @@ def evaluate_book(
             index for index in range(len(reference)) if index not in matched_reference
         ]
         drop_entries = [
-            {"title": drop["title"], "pageNumber": drop["pageNumber"]} for drop in drops
+            {"title": drop["title"], "page_number": drop["page_number"]}
+            for drop in drops
         ]
         subset_reference = [reference[index] for index in missed]
         attributed = {
@@ -1044,7 +1045,7 @@ def evaluate_book(
                 drop_entries, subset_reference, args.tolerance
             )
         }
-        detected = bool(result["tocPages"])
+        detected = bool(result["toc_pages"])
         v2: Counter[str] = Counter()
         numbered = 0
         numbered_total = 0
@@ -1091,7 +1092,7 @@ def render_book(
         record["name"],
         (
             f"  proposed {record['proposed']}  reference {record['reference']}  "
-            f"matched {record['title']}  toc {record['tocPages']}  "
+            f"matched {record['title']}  toc {record['toc_pages']}  "
             f"mapping {record['mapping']}"
         ),
     ]

@@ -152,7 +152,7 @@ class _StructureWalker:
                 "page": page,
                 "role": _name(element.get("/S")),
                 "alt": _text(element.get("/Alt")),
-                "actualText": _text(element.get("/ActualText")),
+                "actual_text": _text(element.get("/ActualText")),
             }
         )
         self.walk(element.get("/K"), page, depth + 1)
@@ -197,7 +197,7 @@ def collect_structure(input_pdf: Path) -> dict[str, Any]:
             entries = walker.entries
             warnings.extend(walker.warnings)
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": total_pages,
         "tagged": tagged,
@@ -221,8 +221,8 @@ def _render_text(result: dict[str, Any]) -> str:
         line = f"{page} {entry['role'] or '?'}"
         if entry["alt"]:
             line += f" alt: {entry['alt']}"
-        if entry["actualText"]:
-            line += f" actual: {entry['actualText']}"
+        if entry["actual_text"]:
+            line += f" actual: {entry['actual_text']}"
         lines.append(line)
     for warning in result["warnings"]:
         lines.append(f"warning: {warning}")

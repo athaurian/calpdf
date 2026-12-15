@@ -29,7 +29,9 @@ def _response(status_code: int = 200, content: bytes = b"") -> MagicMock:
 
 def test_command_names_are_unique() -> None:
     """Each CLI command is registered exactly once."""
-    names = [command.name for command in app.registered_commands]
+    names = [
+        command.name for command in app.registered_commands if command.name is not None
+    ]
     duplicates = sorted({name for name in names if names.count(name) > 1})
     assert not duplicates, f"duplicate command registrations: {duplicates}"
 

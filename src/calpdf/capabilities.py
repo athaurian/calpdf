@@ -18,15 +18,17 @@ from typing import Any
 import typer
 
 from calpdf import output
-
-SCHEMA_VERSION = 1
+from calpdf.errors import SCHEMA_VERSION
 
 
 def command_names() -> tuple[str, ...]:
-    """Return every command registered on the CLI, in alphabetical order.
+    """Return every top-level command registered on the CLI, in order.
 
     The CLI is the single source of truth, so a newly registered command
-    appears here without a second list to update.
+    appears here without a second list to update. The ``library`` group and
+    its subcommands are deliberately excluded. That boundary is part of the
+    contract, so front ends must not infer library availability from this
+    list.
     """
     from calpdf.cli import app
 
@@ -39,7 +41,7 @@ def command_names() -> tuple[str, ...]:
 # ``false`` and degrades instead of invoking a missing command.
 _FEATURE_COMMANDS: dict[str, tuple[str, ...]] = {
     "ocr": ("ocr",),
-    "ocrTextLayer": ("ocr",),
+    "ocr_text_layer": ("ocr",),
     "search": ("search",),
     "annotations": ("annotations",),
     "pages": (
@@ -50,6 +52,10 @@ _FEATURE_COMMANDS: dict[str, tuple[str, ...]] = {
         "crop-pages",
     ),
     "forms": ("form-fields", "fill-form"),
+    "model": ("model",),
+    "layout": ("layout",),
+    "cascade": ("cascade",),
+    "correction": ("patch", "review"),
     "encryption": (),
 }
 
@@ -60,6 +66,7 @@ _EXTERNAL_TOOLS: dict[str, tuple[str, ...]] = {
     "tesseract": ("--version",),
     "qpdf": ("--version",),
     "pdftotext": ("-v",),
+    "pdftoppm": ("-v",),
     "pdftohtml": ("-v",),
     "gs": ("--version",),
 }
@@ -110,11 +117,11 @@ def collect_capabilities() -> dict[str, Any]:
     """Build the capability object shared with front ends."""
     commands = command_names()
     return {
-        "schemaVersion": SCHEMA_VERSION,
-        "calpdfVersion": _calpdf_version(),
+        "schema_version": SCHEMA_VERSION,
+        "calpdf_version": _calpdf_version(),
         "commands": list(commands),
         "features": _features(commands),
-        "externalTools": {
+        "external_tools": {
             name: _tool_version(name, args) for name, args in _EXTERNAL_TOOLS.items()
         },
     }

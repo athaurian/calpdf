@@ -20,9 +20,9 @@ PAGE_KEYS = {
     "height",
     "rotation",
     "text",
-    "charCount",
+    "char_count",
     "chars",
-    "charsTruncated",
+    "chars_truncated",
     "rules",
     "images",
     "tables",
@@ -109,11 +109,11 @@ class TestCollectLayout:
     def test_json_shape(self, tmp_path: Path):
         result = collect_layout(_geometry_pdf(tmp_path / "layout.pdf"))
 
-        assert result["schemaVersion"] == 1
+        assert result["schema_version"] == 1
         assert result["file"].endswith("layout.pdf")
         assert result["pages"] == 2
         assert set(result) == {
-            "schemaVersion",
+            "schema_version",
             "file",
             "pages",
             "options",
@@ -123,7 +123,7 @@ class TestCollectLayout:
         assert result["options"] == {
             "pages": None,
             "tables": True,
-            "maxChars": 2000,
+            "max_chars": 2000,
         }
         assert [entry["page"] for entry in result["layout"]] == [1, 2]
         assert all(set(entry) == PAGE_KEYS for entry in result["layout"])
@@ -136,7 +136,7 @@ class TestCollectLayout:
         assert page["height"] == 200.0
         assert page["rotation"] == 0
         assert "Hello 2x + 1" in page["text"]
-        assert page["charCount"] == len(page["chars"])
+        assert page["char_count"] == len(page["chars"])
         first = page["chars"][0]
         assert set(first) == {"text", "x", "y", "width", "height", "size", "font"}
         assert first["text"] == "H"
@@ -151,7 +151,7 @@ class TestCollectLayout:
         rules = result["layout"][0]["rules"]
 
         assert {rule["kind"] for rule in rules} == {"line", "rect", "curve"}
-        keys = {"kind", "x", "y", "width", "height", "lineWidth", "stroke", "fill"}
+        keys = {"kind", "x", "y", "width", "height", "line_width", "stroke", "fill"}
         assert all(set(rule) == keys for rule in rules)
 
         horizontal = [
@@ -180,14 +180,14 @@ class TestCollectLayout:
             "y",
             "width",
             "height",
-            "srcWidth",
-            "srcHeight",
+            "src_width",
+            "src_height",
         }
         assert image["name"] == "Im0"
         assert image["width"] == 80.0
         assert image["height"] == 40.0
-        assert image["srcWidth"] == 8
-        assert image["srcHeight"] == 8
+        assert image["src_width"] == 8
+        assert image["src_height"] == 8
 
     def test_table_cells(self, tmp_path: Path):
         result = collect_layout(_geometry_pdf(tmp_path / "layout.pdf"))
@@ -198,12 +198,12 @@ class TestCollectLayout:
             "y",
             "width",
             "height",
-            "rowCount",
-            "columnCount",
+            "row_count",
+            "column_count",
             "rows",
         }
-        assert table["rowCount"] == 2
-        assert table["columnCount"] == 3
+        assert table["row_count"] == 2
+        assert table["column_count"] == 3
         assert table["rows"] == [["A", "", "B"], ["1", "", "2"]]
 
     def test_no_tables_skips_detection(self, tmp_path: Path, monkeypatch):
@@ -237,15 +237,15 @@ class TestCollectLayout:
 
         for entry in result["layout"]:
             assert len(entry["chars"]) == 3
-            assert entry["charsTruncated"] is True
-            assert entry["charCount"] > 3
+            assert entry["chars_truncated"] is True
+            assert entry["char_count"] > 3
 
     def test_max_chars_zero_keeps_every_char(self, tmp_path: Path):
         result = collect_layout(_geometry_pdf(tmp_path / "layout.pdf"), max_chars=0)
 
         for entry in result["layout"]:
-            assert len(entry["chars"]) == entry["charCount"]
-            assert entry["charsTruncated"] is False
+            assert len(entry["chars"]) == entry["char_count"]
+            assert entry["chars_truncated"] is False
 
     def test_max_chars_negative_is_an_error(self, tmp_path: Path):
         pdf = _geometry_pdf(tmp_path / "layout.pdf")
@@ -276,7 +276,7 @@ class TestCollectLayout:
 
         assert len(result["layout"]) == 3
         for entry in result["layout"]:
-            assert entry["charCount"] == 0
+            assert entry["char_count"] == 0
             assert len(entry["images"]) == 1
         assert any("No text layer" in warning for warning in result["warnings"])
 
@@ -320,7 +320,7 @@ class TestLayoutCLI:
 
         assert result.exit_code == 0, result.output
         payload = json.loads(result.stdout)
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 1
         assert payload["layout"][0]["tables"][0]["rows"][0] == ["A", "", "B"]
 
     def test_pages_and_no_tables_options(self, tmp_path: Path):

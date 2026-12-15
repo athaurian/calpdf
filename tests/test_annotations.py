@@ -146,7 +146,7 @@ class TestCollectAnnotations:
         assert note["author"] == "Alice"
         assert note["name"] == "note-1"
         assert note["flags"] == 2
-        assert note["isWidget"] is False
+        assert note["is_widget"] is False
         assert note["relation"]["type"] == "popup"
         assert note["relation"]["subtype"] == "Popup"
         assert note["relation"]["object"].endswith(" R")
@@ -177,7 +177,7 @@ class TestCollectAnnotations:
             "Text",
         ]
         widget = result["annotations"][2]
-        assert widget["isWidget"] is True
+        assert widget["is_widget"] is True
         assert widget["author"] == "field-1"
 
     def test_hidden_flag_reported(self, tmp_path: Path):
@@ -230,9 +230,9 @@ class TestCollectAnnotations:
     def test_json_shape(self, tmp_path: Path):
         pdf = make_annotated_pdf(tmp_path / "annots.pdf")
         result = collect_annotations(pdf)
-        assert result["schemaVersion"] == 1
+        assert result["schema_version"] == 1
         assert set(result) == {
-            "schemaVersion",
+            "schema_version",
             "file",
             "pages",
             "annotations",
@@ -246,7 +246,7 @@ class TestCollectAnnotations:
             "author",
             "name",
             "flags",
-            "isWidget",
+            "is_widget",
             "relation",
         }
 
@@ -257,7 +257,7 @@ class TestAnnotationsCLI:
         result = runner.invoke(app, [str(pdf)])
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
-        assert data["schemaVersion"] == 1
+        assert data["schema_version"] == 1
         assert data["annotations"][0]["subtype"] == "Text"
 
     def test_text_output(self, tmp_path: Path):

@@ -89,11 +89,13 @@ class TestRenderTocTree:
     def test_renders_entries(self, capsys):
         output.render_toc_tree(
             [
-                {"title": "Ch 1", "pageNumber": 1, "children": []},
+                {"title": "Ch 1", "page_number": 1, "children": []},
                 {
                     "title": "Ch 2",
-                    "pageNumber": 3,
-                    "children": [{"title": "Sec 2.1", "pageNumber": 4, "children": []}],
+                    "page_number": 3,
+                    "children": [
+                        {"title": "Sec 2.1", "page_number": 4, "children": []}
+                    ],
                 },
             ]
         )

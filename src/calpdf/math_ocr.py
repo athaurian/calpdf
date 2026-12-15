@@ -270,7 +270,7 @@ def collect_math_ocr(
             raise CalpdfError(
                 f"Page {page_number} is outside the 1-{page_count} range.",
                 ErrorCode.ARGUMENT,
-                {"page": page_number, "pageCount": page_count},
+                {"page": page_number, "page_count": page_count},
             )
         clipped, warnings = _clip_region(
             pdf.pages[page_number - 1], page_number, region
@@ -297,7 +297,7 @@ def collect_math_ocr(
             "Math OCR produced no LaTeX. Check the bbox, the dpi, and the page."
         )
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "page": page_number,
         "pages": page_count,

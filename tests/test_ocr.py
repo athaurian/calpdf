@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pdfplumber
 import pikepdf
@@ -29,19 +30,19 @@ requires_ocr = pytest.mark.skipif(
 )
 
 CONTRACT_KEYS = {
-    "schemaVersion",
+    "schema_version",
     "file",
     "pages",
     "backend",
-    "backendVersion",
+    "backend_version",
     "language",
     "mode",
     "dpi",
-    "ocrPages",
-    "skippedPages",
-    "pageText",
+    "ocr_pages",
+    "skipped_pages",
+    "page_text",
     "output",
-    "inPlace",
+    "in_place",
     "backup",
     "warnings",
 }
@@ -223,10 +224,10 @@ def _mixed_pdf(tmp_path: Path) -> Path:
 
 def _assert_contract(result: dict) -> None:
     assert set(result) >= CONTRACT_KEYS
-    assert result["schemaVersion"] == 1
+    assert result["schema_version"] == 1
     assert result["backend"] == "ocrmypdf"
-    assert result["backendVersion"]
-    assert len(result["pageText"]) == result["pages"]
+    assert result["backend_version"]
+    assert len(result["page_text"]) == result["pages"]
 
 
 # ---------------------------------------------------------------------------
@@ -418,11 +419,11 @@ def test_text_only_run_on_born_digital_pdf(tmp_path: Path):
     result = ocr.collect_ocr(path, jobs=1)
     _assert_contract(result)
     assert result["mode"] == "skip"
-    assert result["ocrPages"] == []
-    assert result["skippedPages"] == [1, 2]
-    assert all(entry["source"] == "text" for entry in result["pageText"])
+    assert result["ocr_pages"] == []
+    assert result["skipped_pages"] == [1, 2]
+    assert all(entry["source"] == "text" for entry in result["page_text"])
     assert result["output"] is None
-    assert result["inPlace"] is False
+    assert result["in_place"] is False
     assert result["backup"] is None
     assert path.read_bytes() == before
     assert not path.with_name(path.name + ".bak").exists()
@@ -433,11 +434,11 @@ def test_skip_mode_on_mixed_pdf(tmp_path: Path):
     path = _mixed_pdf(tmp_path)
     result = ocr.collect_ocr(path, jobs=1)
     _assert_contract(result)
-    assert result["ocrPages"] == [2, 3]
-    assert result["skippedPages"] == [1]
-    sources = [entry["source"] for entry in result["pageText"]]
+    assert result["ocr_pages"] == [2, 3]
+    assert result["skipped_pages"] == [1]
+    sources = [entry["source"] for entry in result["page_text"]]
     assert sources == ["text", "ocr", "ocr"]
-    assert result["pageText"][1]["text"].strip()
+    assert result["page_text"][1]["text"].strip()
 
 
 @requires_ocr
@@ -446,9 +447,9 @@ def test_force_mode_on_tiny_document(tmp_path: Path):
     result = ocr.collect_ocr(path, mode="force", jobs=1)
     _assert_contract(result)
     assert result["mode"] == "force"
-    assert result["ocrPages"] == [1]
-    assert result["pageText"][0]["source"] == "ocr"
-    assert result["pageText"][0]["text"].strip()
+    assert result["ocr_pages"] == [1]
+    assert result["page_text"][0]["source"] == "ocr"
+    assert result["page_text"][0]["text"].strip()
 
 
 @requires_ocr
@@ -456,9 +457,9 @@ def test_page_subset(tmp_path: Path):
     path = _scanned_pdf(tmp_path, pages=3)
     result = ocr.collect_ocr(path, pages="2-3", jobs=1)
     _assert_contract(result)
-    assert result["ocrPages"] == [2, 3]
-    assert result["skippedPages"] == [1]
-    assert result["pageText"][0]["source"] == "text"
+    assert result["ocr_pages"] == [2, 3]
+    assert result["skipped_pages"] == [1]
+    assert result["page_text"][0]["source"] == "text"
 
 
 @requires_ocr
@@ -471,9 +472,9 @@ def test_ocr_images_reads_embedded_image_text(tmp_path: Path):
     pdf.close()
     result = ocr.collect_ocr(path, ocr_images=True, jobs=1)
     _assert_contract(result)
-    assert result["imageOcrPages"] == [1]
-    assert result["imageText"]
-    entry = result["imageText"][0]
+    assert result["image_ocr_pages"] == [1]
+    assert result["image_text"]
+    entry = result["image_text"][0]
     assert entry["page"] == 1
     assert entry["bbox"][2] > 200
     assert "caption" in entry["text"].lower()
@@ -488,8 +489,8 @@ def test_ocr_images_is_opt_in(tmp_path: Path):
     pdf.save(path)
     pdf.close()
     result = ocr.collect_ocr(path, jobs=1)
-    assert "imageText" not in result
-    assert "imageOcrPages" not in result
+    assert "image_text" not in result
+    assert "image_ocr_pages" not in result
 
 
 @requires_ocr
@@ -518,12 +519,12 @@ def test_min_text_chars_ocrs_caption_only_pages(tmp_path: Path):
     pdf.save(path)
     pdf.close()
     kept = ocr.collect_ocr(path, jobs=1)
-    assert kept["pageText"][0]["source"] == "text"
+    assert kept["page_text"][0]["source"] == "text"
     forced = ocr.collect_ocr(path, min_text_chars=40, jobs=1)
-    entry = forced["pageText"][0]
+    entry = forced["page_text"][0]
     assert entry["source"] == "ocr"
-    assert entry["originalText"].strip()
-    assert forced["ocrPages"] == [1]
+    assert entry["original_text"].strip()
+    assert forced["ocr_pages"] == [1]
 
 
 @requires_ocr
@@ -543,7 +544,7 @@ def test_in_place_write_keeps_backup(tmp_path: Path):
     result = ocr.collect_ocr(path, mode="force", in_place=True, jobs=1)
     _assert_contract(result)
     backup = path.with_name(path.name + ".bak")
-    assert result["inPlace"] is True
+    assert result["in_place"] is True
     assert result["output"] == str(path)
     assert result["backup"] == str(backup)
     assert backup.read_bytes() == original
@@ -559,7 +560,7 @@ def test_pdf_output_writes_new_file(tmp_path: Path):
     result = ocr.collect_ocr(path, mode="force", pdf_output=out, jobs=1)
     _assert_contract(result)
     assert result["output"] == str(out)
-    assert result["inPlace"] is False
+    assert result["in_place"] is False
     assert result["backup"] is None
     assert path.read_bytes() == original
     assert out.is_file()
@@ -592,20 +593,20 @@ def test_ocr_page_rejects_out_of_range(
 
 def _payload(**overrides) -> dict:
     payload = {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": "x.pdf",
         "pages": 1,
         "backend": "ocrmypdf",
-        "backendVersion": "17.15.1",
+        "backend_version": "17.15.1",
         "language": "eng",
         "lang": "eng",
         "mode": "skip",
         "dpi": 300,
-        "ocrPages": [],
-        "skippedPages": [1],
-        "pageText": [{"page": 1, "source": "text", "text": "hi"}],
+        "ocr_pages": [],
+        "skipped_pages": [1],
+        "page_text": [{"page": 1, "source": "text", "text": "hi"}],
         "output": None,
-        "inPlace": False,
+        "in_place": False,
         "backup": None,
         "warnings": [],
     }
@@ -625,9 +626,9 @@ def test_cli_json_to_file(monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path
 
 def test_cli_text_output(monkeypatch, sample_pdf_with_toc: Path, tmp_path: Path):
     payload = _payload(
-        ocrPages=[1],
-        skippedPages=[],
-        pageText=[{"page": 1, "source": "ocr", "text": "hello"}],
+        ocr_pages=[1],
+        skipped_pages=[],
+        page_text=[{"page": 1, "source": "ocr", "text": "hello"}],
     )
     monkeypatch.setattr(ocr, "collect_ocr", lambda *args, **kwargs: payload)
     result = runner.invoke(app, ["ocr", str(sample_pdf_with_toc), "--format", "text"])
@@ -784,16 +785,16 @@ def test_region_ocr_reads_one_page(tmp_path: Path):
     path = _text_pdf(tmp_path, text="Region OCR text", pages=2)
     result = ocr.collect_ocr(path, pages="1", bbox="60,50,400,100", dpi=150, jobs=1)
     assert set(result) >= CONTRACT_KEYS | {"bbox"}
-    assert result["schemaVersion"] == 1
+    assert result["schema_version"] == 1
     assert result["backend"] == "tesseract"
-    assert result["backendVersion"]
-    assert len(result["pageText"]) == result["pages"]
+    assert result["backend_version"]
+    assert len(result["page_text"]) == result["pages"]
     assert result["mode"] == "region"
     assert result["bbox"] == [60.0, 50.0, 400.0, 100.0]
-    assert result["ocrPages"] == [1]
-    assert result["skippedPages"] == [2]
-    assert "region" in result["pageText"][0]["text"].lower()
-    assert result["pageText"][1]["text"] == ""
+    assert result["ocr_pages"] == [1]
+    assert result["skipped_pages"] == [2]
+    assert "region" in result["page_text"][0]["text"].lower()
+    assert result["page_text"][1]["text"] == ""
     assert result["output"] is None
 
 
@@ -813,8 +814,8 @@ def test_cli_region_passes_bbox(monkeypatch, sample_pdf_with_toc: Path):
         return _payload(
             mode="region",
             bbox=[1, 2, 3, 4],
-            ocrPages=[1],
-            skippedPages=[2, 3, 4, 5],
+            ocr_pages=[1],
+            skipped_pages=[2, 3, 4, 5],
         )
 
     monkeypatch.setattr(ocr, "collect_ocr", fake_collect)
@@ -867,7 +868,7 @@ def test_page_source_marks_redo_pages_as_ocr():
 
 
 def _engine_command(**overrides) -> list[str]:
-    options = {
+    options: dict[str, Any] = {
         "lang": "eng",
         "mode": "skip",
         "dpi": 300,
@@ -935,7 +936,8 @@ def test_collect_ocr_rejects_invalid_engine_options(
     sample_pdf_with_toc: Path, option: str, value: int
 ):
     with pytest.raises(CalpdfError) as excinfo:
-        ocr.collect_ocr(sample_pdf_with_toc, **{option: value})
+        options: dict[str, Any] = {option: value}
+        ocr.collect_ocr(sample_pdf_with_toc, **options)
     assert excinfo.value.code == ErrorCode.ARGUMENT
     assert option in str(excinfo.value)
 
@@ -1167,13 +1169,13 @@ def test_collect_layout_ocr_skips_pages_with_text(
     monkeypatch.setattr(ocr, "_layout_aware_page", unexpected)
     result = ocr.collect_layout_ocr(sample_pdf_with_toc)
 
-    assert result["layoutAware"] is True
+    assert result["layout_aware"] is True
     assert result["backend"] == "tesseract"
-    assert result["ocrPages"] == []
-    assert result["skippedPages"] == [1, 2, 3, 4, 5]
-    assert all(entry["source"] == "text" for entry in result["pageText"])
+    assert result["ocr_pages"] == []
+    assert result["skipped_pages"] == [1, 2, 3, 4, 5]
+    assert all(entry["source"] == "text" for entry in result["page_text"])
     assert result["output"] is None
-    assert result["inPlace"] is False
+    assert result["in_place"] is False
 
 
 def test_collect_layout_ocr_force_runs_every_page(
@@ -1188,14 +1190,14 @@ def test_collect_layout_ocr_force_runs_every_page(
     )
     result = ocr.collect_layout_ocr(sample_pdf_with_toc, mode="force", psm=6, oem=1)
 
-    assert result["ocrPages"] == [1, 2, 3, 4, 5]
-    assert result["skippedPages"] == []
+    assert result["ocr_pages"] == [1, 2, 3, 4, 5]
+    assert result["skipped_pages"] == []
     assert result["psm"] == 6
     assert result["oem"] == 1
-    entry = result["pageText"][0]
+    entry = result["page_text"][0]
     assert entry["source"] == "ocr"
-    assert entry["regionCount"] == 3
-    assert entry["originalText"] == "old"
+    assert entry["region_count"] == 3
+    assert entry["original_text"] == "old"
 
 
 def test_collect_layout_ocr_min_text_chars_reprocesses_short_pages(
@@ -1215,8 +1217,8 @@ def test_collect_layout_ocr_min_text_chars_reprocesses_short_pages(
     result = ocr.collect_layout_ocr(sample_pdf_with_toc, min_text_chars=10, pages="1-2")
 
     assert seen == [1, 2]
-    assert result["ocrPages"] == [1, 2]
-    assert result["pageText"][0]["source"] == "ocr-empty"
+    assert result["ocr_pages"] == [1, 2]
+    assert result["page_text"][0]["source"] == "ocr-empty"
 
 
 @pytest.mark.parametrize("target", ["pdf_output", "in_place"])
@@ -1262,11 +1264,11 @@ def test_cli_passes_layout_aware(monkeypatch, sample_pdf_with_toc: Path):
 def test_layout_aware_reads_a_scanned_page(tmp_path: Path):
     path = _scanned_pdf(tmp_path, pages=1)
     result = ocr.collect_ocr(path, mode="force", layout_aware=True, dpi=150, jobs=1)
-    assert result["layoutAware"] is True
+    assert result["layout_aware"] is True
     assert result["backend"] == "tesseract"
-    assert result["ocrPages"] == [1]
-    entry = result["pageText"][0]
+    assert result["ocr_pages"] == [1]
+    entry = result["page_text"][0]
     assert entry["source"] == "ocr"
     assert entry["text"].strip()
-    assert entry["regionCount"] >= 1
+    assert entry["region_count"] >= 1
     assert result["output"] is None

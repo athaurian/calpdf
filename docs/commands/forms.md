@@ -110,7 +110,7 @@ reports that in `warnings`.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "/abs/forms.pdf",
   "pages": 2,
   "xfa": false,
@@ -119,9 +119,9 @@ reports that in `warnings`.
       "name": "name",
       "type": "text",
       "value": "Alice",
-      "defaultValue": "",
+      "default_value": "",
       "options": [],
-      "readOnly": false,
+      "read_only": false,
       "required": true,
       "page": 1,
       "kids": [],
@@ -131,9 +131,9 @@ reports that in `warnings`.
       "name": "color",
       "type": "radio",
       "value": "/Red",
-      "defaultValue": null,
+      "default_value": null,
       "options": ["/Off", "/Red", "/Blue"],
-      "readOnly": false,
+      "read_only": false,
       "required": false,
       "page": 1,
       "kids": [
@@ -152,13 +152,13 @@ details follow:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "/abs/forms.pdf",
   "applied": { "name": "Bob", "agree": "/Yes" },
   "skipped": [{ "name": "locked", "reason": "read-only" }],
   "warnings": ["Field 'locked' is read-only and was skipped."],
   "output": "/abs/filled.pdf",
-  "inPlace": false,
+  "in_place": false,
   "backup": null,
   "flattened": false,
   "encrypted": false

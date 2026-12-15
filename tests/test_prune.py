@@ -102,7 +102,10 @@ class TestRemovedTargets:
         with pikepdf.open(sample_pdf) as pdf:
             removed = RemovedTargets(set(), set())
             with pdf.open_outline() as outline:
-                item = pikepdf.OutlineItem("Kept", pdf.pages[0].obj)
+                item = pikepdf.OutlineItem(
+                    "Kept",
+                    pdf.pages[0].obj,  # type: ignore[arg-type]  # stub narrows destination; runtime accepts any Object
+                )
                 outline.root.append(item)
             assert removed.outline_item_removed(item) is False
 

@@ -1421,7 +1421,7 @@ def evaluate_paper(
         "kinds": {kind: dict(counts) for kind, counts in kinds.items()},
         "adjudications": adjudications,
         "excluded": dict(excluded),
-        "drops": dict(report["stats"]["droppedByReason"]),
+        "drops": dict(report["stats"]["dropped_by_reason"]),
         "unmatched_reasons": dict(
             _unmatched_reasons(
                 filtered["unmatched_generated"], truth_all, args.min_overlap

@@ -41,3 +41,6 @@ samples/
 # Documentation
 style-guide.md
 site/
+
+# Architecture references stay private, only the index is tracked (ADR 0004).
+architecture/references/

@@ -35,15 +35,15 @@ Page text is extracted with `pdftotext`, so `poppler` must be on `PATH`. A scann
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "book.pdf",
   "query": "chapter",
   "options": {
     "regex": false,
-    "caseSensitive": false,
+    "case_sensitive": false,
     "pages": null,
     "context": 80,
-    "maxResults": 200
+    "max_results": 200
   },
   "matches": [
     {

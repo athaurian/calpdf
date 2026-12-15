@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         done += 1
         entries = report.get("entries") or []
         stats = report.get("stats") or {}
-        parsed = len(stats.get("rawParsed") or [])
+        parsed = len(stats.get("raw_parsed") or [])
         if len(entries) >= args.min_entries and not (
             parsed >= 8 and len(entries) < parsed / 4
         ):
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
                 "path": str(path),
                 "reason": reason,
                 "pages": report.get("pages"),
-                "tocPages": report.get("tocPages"),
+                "toc_pages": report.get("toc_pages"),
                 "entries": len(entries),
                 "stats": report.get("stats"),
             }

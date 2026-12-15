@@ -1,6 +1,7 @@
 import io
 import os
 from pathlib import Path
+from typing import Any
 
 import pikepdf
 import pytest
@@ -31,10 +32,10 @@ def _reset_output():
 @pytest.fixture(autouse=True)
 def _reset_error_mode():
     """Keep the process-wide JSON error mode from leaking between tests."""
-    _errors_module.configure(json_errors=False)
+    _errors_module.configure(json_errors=None)
     os.environ.pop("CALPDF_JSON_ERRORS", None)
     yield
-    _errors_module.configure(json_errors=False)
+    _errors_module.configure(json_errors=None)
     os.environ.pop("CALPDF_JSON_ERRORS", None)
 
 
@@ -128,7 +129,7 @@ def tiny_jpeg_bytes() -> bytes:
 
 
 def _fixture_fonts(pdf: pikepdf.Pdf) -> pikepdf.Dictionary:
-    fonts = {}
+    fonts: dict[str, Any] = {}
     for name, base in (
         ("F1", "Helvetica"),
         ("F2", "Helvetica-Bold"),
@@ -184,10 +185,11 @@ def _fixture_save(
     pdf: pikepdf.Pdf,
     path: Path,
     deterministic: bool = True,
-    **kwargs: object,
+    **kwargs: Any,
 ) -> Path:
-    options: dict[str, object] = {"deterministic_id": True} if deterministic else {}
-    pdf.save(path, **options, **kwargs)
+    options: dict[str, Any] = {"deterministic_id": True} if deterministic else {}
+    options.update(kwargs)
+    pdf.save(path, **options)
     pdf.close()
     return path
 
@@ -196,7 +198,7 @@ def _fixture_widget(
     pdf: pikepdf.Pdf,
     page: pikepdf.Object,
     rect: list[int],
-    **entries: object,
+    **entries: Any,
 ) -> pikepdf.Object:
     annot = pikepdf.Dictionary(
         Type=pikepdf.Name("/Annot"),
@@ -224,7 +226,7 @@ def _fixture_annot(
     page: pikepdf.Object,
     subtype: str,
     rect: list[int],
-    **entries: object,
+    **entries: Any,
 ) -> pikepdf.Object:
     annot = pikepdf.Dictionary(
         Type=pikepdf.Name("/Annot"),

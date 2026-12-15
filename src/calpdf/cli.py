@@ -6,6 +6,7 @@ from calpdf import (
     annotations,
     audit,
     capabilities,
+    cascade,
     dlcover,
     enrich,
     errors,
@@ -13,11 +14,14 @@ from calpdf import (
     forms,
     info,
     layout,
+    library,
     linkrefs,
     math_ocr,
+    model,
     ocr,
     optimize,
     pages,
+    patch,
     replace,
     restore,
     search,
@@ -31,10 +35,10 @@ TOC_JSON_FORMAT = """\
 The JSON file is a list of entries, and each entry has three fields:
 
 - 'title': the bookmark text, a non-empty string.
-- 'pageNumber': the physical page the bookmark points to, counting from 1.
+- 'page_number': the physical page the bookmark points to, counting from 1.
 - 'children': a list of nested entries. An empty list means no children.
 
-'pageNumber' must be between 1 and the total number of pages. Page numbers are
+'page_number' must be between 1 and the total number of pages. Page numbers are
 1-indexed physical page positions, so page 1 is the first page of the file,
 not the number printed on the page.
 
@@ -83,8 +87,8 @@ def main(
         is_eager=True,
         help="Disable colored output.",
     ),
-    json_errors: bool = typer.Option(
-        False,
+    json_errors: bool | None = typer.Option(
+        None,
         "--json-errors",
         is_eager=True,
         help="Print one JSON error object on stderr when a command fails.",
@@ -125,9 +129,14 @@ app.command("apply-toc", epilog=TOC_JSON_FORMAT)(toc.apply_toc)
 app.command("restore")(restore.main)
 app.command("capabilities")(capabilities.main)
 app.command("search")(search.main)
+app.command("model")(model.main)
+app.command("cascade")(cascade.main)
+app.command("patch")(patch.patch_main)
+app.command("review")(patch.review_main)
 app.command("layout")(layout.main)
 app.command("structure")(structure.main)
 app.command("annotations")(annotations.main)
+app.add_typer(library.library_app, name="library")
 app.command("extract-pages")(pages.extract_pages)
 app.command("merge-pages")(pages.merge_pages)
 app.command("split-pages")(pages.split_pages)

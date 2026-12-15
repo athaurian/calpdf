@@ -80,7 +80,7 @@ have `x1 > x0` and `y1 > y0`, with non-negative `x0` and `y0`.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "book.pdf",
   "page": 3,
   "pages": 12,

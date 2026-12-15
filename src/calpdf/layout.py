@@ -75,7 +75,7 @@ def _rule(item: dict[str, Any], kind: str) -> dict[str, Any]:
     return {
         "kind": kind,
         **_box(item),
-        "lineWidth": _optional_number(item.get("linewidth")),
+        "line_width": _optional_number(item.get("linewidth")),
         "stroke": bool(item.get("stroke")),
         "fill": bool(item.get("fill")),
     }
@@ -92,8 +92,8 @@ def _image(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "name": item.get("name"),
         **_box(item),
-        "srcWidth": source_width,
-        "srcHeight": source_height,
+        "src_width": source_width,
+        "src_height": source_height,
     }
 
 
@@ -104,8 +104,8 @@ def _table(table: Any) -> dict[str, Any]:
         "y": _number(table.bbox[1]),
         "width": _number(table.bbox[2] - table.bbox[0]),
         "height": _number(table.bbox[3] - table.bbox[1]),
-        "rowCount": len(rows),
-        "columnCount": max((len(row) for row in rows), default=0),
+        "row_count": len(rows),
+        "column_count": max((len(row) for row in rows), default=0),
         "rows": [[None if cell is None else str(cell) for cell in row] for row in rows],
     }
 
@@ -151,9 +151,9 @@ def _collect_page(
         "height": _number(page.height),
         "rotation": int(page.rotation),
         "text": page.extract_text() or "",
-        "charCount": len(chars),
+        "char_count": len(chars),
         "chars": char_records,
-        "charsTruncated": truncated,
+        "chars_truncated": truncated,
         "rules": _page_rules(page),
         "images": [_image(item) for item in page.images],
         "tables": _page_tables(page, warnings) if tables else [],
@@ -246,17 +246,17 @@ def collect_layout(
                     f"Page {page.page_number}: layout extraction failed: {message(exc)}"
                 )
 
-    if entries and not any(entry["charCount"] for entry in entries):
+    if entries and not any(entry["char_count"] for entry in entries):
         warnings.append("No text layer found. Run 'calpdf ocr' first.")
 
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": total_pages,
         "options": {
             "pages": pages,
             "tables": tables,
-            "maxChars": max_chars,
+            "max_chars": max_chars,
         },
         "layout": entries,
         "warnings": warnings,
@@ -274,7 +274,7 @@ def _render_text(result: dict[str, Any]) -> str:
         lines.append(
             f"page {entry['page']}: {entry['width']:g}x{entry['height']:g} pt"
             f", rotation {entry['rotation']}"
-            f", {entry['charCount']} chars"
+            f", {entry['char_count']} chars"
             f", {len(entry['rules'])} rules"
             f", {len(entry['images'])} images"
             f", {len(entry['tables'])} tables"

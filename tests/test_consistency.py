@@ -22,7 +22,7 @@ runner = CliRunner()
 
 def _make_toc_file(path: Path, entries: int = 2) -> Path:
     data = [
-        {"title": f"Chapter {i + 1}", "pageNumber": i + 1, "children": []}
+        {"title": f"Chapter {i + 1}", "page_number": i + 1, "children": []}
         for i in range(entries)
     ]
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -238,8 +238,15 @@ class TestDocumentationDrift:
         ]
         objects = [payload for payload in payloads if isinstance(payload, dict)]
         assert objects
+        # The handshake contract (capabilities and the error envelope) carries
+        # the contract version, every data document carries schema_version 1.
+        def is_contract(payload: dict) -> bool:
+            return "error" in payload or "commands" in payload
+
         assert [
-            payload for payload in objects if payload.get("schemaVersion") != 1
+            payload
+            for payload in objects
+            if payload.get("schema_version") != (2 if is_contract(payload) else 1)
         ] == []
 
     def test_core_json_payloads_are_versioned(
@@ -286,7 +293,8 @@ class TestDocumentationDrift:
             result = runner.invoke(app, args)
             assert result.exit_code == 0, (args, result.output)
             payload = json.loads(result.stdout)
-            assert payload.get("schemaVersion") == 1, args
+            expected = 2 if args[0] == "capabilities" else 1
+            assert payload.get("schema_version") == expected, args
 
 
 # ---------------------------------------------------------------------------

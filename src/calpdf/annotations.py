@@ -168,13 +168,13 @@ def collect_annotations(
                         "author": _text(entry.get("/T")),
                         "name": _text(entry.get("/NM")),
                         "flags": _flags(entry.get("/F")),
-                        "isWidget": is_widget,
+                        "is_widget": is_widget,
                         "relation": _relation(entry),
                     }
                 )
 
     return {
-        "schemaVersion": 1,
+        "schema_version": 1,
         "file": str(input_pdf),
         "pages": total_pages,
         "annotations": annotations,
@@ -188,7 +188,7 @@ def _render_text(result: dict[str, Any]) -> str:
         f"({result['pages']} pages)"
     ]
     for annot in result["annotations"]:
-        label = annot["subtype"] + (" (widget)" if annot["isWidget"] else "")
+        label = annot["subtype"] + (" (widget)" if annot["is_widget"] else "")
         details = [f"p. {annot['page']}"]
         if annot["contents"]:
             details.append(annot["contents"])

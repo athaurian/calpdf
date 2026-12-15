@@ -113,17 +113,18 @@ kept link and every drop reason:
 
 ```json
 {
+  "schema_version": 1,
   "file": "book.pdf",
   "pages": 404,
-  "tocPages": [3, 4, 5],
-  "pageMapping": { "source": "page-labels", "segments": [] },
+  "toc_pages": [3, 4, 5],
+  "page_mapping": { "source": "page-labels", "segments": [] },
   "stats": {
     "detected": 220,
     "resolved": 67,
     "dropped": 153,
-    "droppedByReason": { "ambiguous-section": 151, "unverified-page": 2 },
+    "dropped_by_reason": { "ambiguous-section": 151, "unverified-page": 2 },
     "written": 67,
-    "maxLinks": 500
+    "max_links": 500
   },
   "links": [
     {
@@ -132,19 +133,21 @@ kept link and every drop reason:
       "kind": "section",
       "label": "chapter",
       "text": "Chapter 2",
-      "printedPage": "2",
+      "printed_page": "2",
       "resolution": "outline",
       "rect": [61.2, 700.4, 121.8, 711.9]
     }
   ],
   "warnings": [],
-  "outputFile": "book-linked.pdf"
+  "output_file": "book-linked.pdf"
 }
 ```
 
 `page` is the page the reference is on and `target` is the
-[physical page](../glossary.md#physical-page) it points to. `printedPage` is the
-reference number as printed (for example `2` for `chapter 2`). The `resolution`
+[physical page](../glossary.md#physical-page) it points to. `printed_page` is the
+reference number as printed (for example `2` for `chapter 2`). A page range
+such as `pp. 12-15` also carries `printed_page_end`. Page and caption links
+carry an `anchor` field with the printed page token or the caption line. The `resolution`
 field records the evidence behind a link:
 
 | `resolution`      | Evidence                               |

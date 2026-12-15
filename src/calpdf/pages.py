@@ -354,7 +354,7 @@ def _outline_entries(
         entries.append(
             {
                 "title": item.title,
-                "pageIndex": _resolve_destination(
+                "page_index": _resolve_destination(
                     pdf, page_map, _item_destination(item)
                 ),
                 "children": _outline_entries(item.children, pdf, page_map),
@@ -384,7 +384,7 @@ def _outline_items(
                 f"{_MAX_OUTLINE_DEPTH} reached."
             )
             continue
-        page_index = entry.get("pageIndex")
+        page_index = entry.get("page_index")
         destination = None
         if page_index is not None:
             target = offset + page_index
@@ -538,7 +538,7 @@ class PageResult:
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "schemaVersion": 1,
+            "schema_version": 1,
             "command": self.command,
             "input": (
                 str(self.inputs[0])
@@ -550,14 +550,14 @@ class PageResult:
             "warnings": list(self.warnings),
         }
         if self.page_numbers:
-            payload["pageNumbers"] = list(self.page_numbers)
+            payload["page_numbers"] = list(self.page_numbers)
         if self.outputs:
             payload["outputs"] = [
                 {"file": str(item.file), "pages": list(item.pages)}
                 for item in self.outputs
             ]
         if self.in_place:
-            payload["inPlace"] = True
+            payload["in_place"] = True
             payload["backup"] = str(self.backup) if self.backup is not None else None
         payload.update(self.details)
         return payload

@@ -11,11 +11,11 @@ runner = CliRunner()
 
 def _make_pdf_with_image(pdf_path: Path, image_path: Path) -> None:
     """Create a single-page PDF containing *image_path* as its cover."""
-    from calpdf.replace import PageGeometry, build_cover_pdf
+    from calpdf.replace import FitMode, PageGeometry, build_cover_pdf
 
     geom = PageGeometry(width=612, height=792, user_unit=1.0)
     cover_pdf = build_cover_pdf(
-        image_path, geom, pdf_path.parent, dpi=150, fit_mode="match-width"
+        image_path, geom, pdf_path.parent, dpi=150, fit_mode=FitMode.match_width
     )
     with pikepdf.open(cover_pdf) as pdf:
         pdf.save(pdf_path)

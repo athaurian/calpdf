@@ -187,12 +187,12 @@ class TestExtractPages:
         )
         assert result.exit_code == 0, result.output
         payload = json.loads(result.stdout)
-        assert payload["schemaVersion"] == 1
+        assert payload["schema_version"] == 1
         assert payload["command"] == "extract-pages"
         assert payload["input"] == str(source)
         assert payload["output"] == str(out)
         assert payload["pages"] == 2
-        assert payload["pageNumbers"] == [2, 1]
+        assert payload["page_numbers"] == [2, 1]
 
     def test_missing_output_directory(self, tmp_path: Path):
         source = _make_pdf(tmp_path / "in.pdf", [101])

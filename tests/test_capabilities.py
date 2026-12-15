@@ -7,24 +7,36 @@ from calpdf import capabilities
 
 FEATURE_KEYS = {
     "ocr",
-    "ocrTextLayer",
+    "ocr_text_layer",
     "search",
     "annotations",
     "pages",
     "forms",
+    "model",
+    "layout",
+    "cascade",
+    "correction",
     "encryption",
 }
-TOOL_KEYS = {"ocrmypdf", "tesseract", "qpdf", "pdftotext", "pdftohtml", "gs"}
+TOOL_KEYS = {
+    "ocrmypdf",
+    "tesseract",
+    "qpdf",
+    "pdftotext",
+    "pdftoppm",
+    "pdftohtml",
+    "gs",
+}
 
 
 def test_contract_shape():
     data = capabilities.collect_capabilities()
-    assert data["schemaVersion"] == 1
-    assert isinstance(data["calpdfVersion"], str) and data["calpdfVersion"]
+    assert data["schema_version"] == 2
+    assert isinstance(data["calpdf_version"], str) and data["calpdf_version"]
     assert isinstance(data["commands"], list)
     assert "capabilities" in data["commands"]
     assert set(data["features"]) == FEATURE_KEYS
-    assert set(data["externalTools"]) == TOOL_KEYS
+    assert set(data["external_tools"]) == TOOL_KEYS
 
 
 def test_command_list_matches_the_registered_cli():
@@ -32,7 +44,7 @@ def test_command_list_matches_the_registered_cli():
 
     registered = {command.name for command in app.registered_commands}
     names = capabilities.command_names()
-    assert len(names) == 26
+    assert len(names) == 30
     assert len(set(names)) == len(names)
     assert set(names) == registered
     assert list(names) == sorted(names)
@@ -40,7 +52,7 @@ def test_command_list_matches_the_registered_cli():
 
 def test_json_serializes():
     payload = json.loads(json.dumps(capabilities.collect_capabilities()))
-    assert payload["schemaVersion"] == 1
+    assert payload["schema_version"] == 2
 
 
 def test_ocr_feature_is_available():
@@ -51,7 +63,7 @@ def test_ocr_feature_is_available():
 def test_missing_external_tool_is_null(monkeypatch):
     monkeypatch.setattr(capabilities.shutil, "which", lambda name: None)
     data = capabilities.collect_capabilities()
-    assert data["externalTools"] == dict.fromkeys(TOOL_KEYS)
+    assert data["external_tools"] == dict.fromkeys(TOOL_KEYS)
 
 
 def test_missing_tool_skips_version_probe(monkeypatch):
@@ -74,7 +86,7 @@ def test_version_parsed_from_stdout(monkeypatch):
         ),
     )
     data = capabilities.collect_capabilities()
-    assert set(data["externalTools"].values()) == {"12.4.3"}
+    assert set(data["external_tools"].values()) == {"12.4.3"}
 
 
 def test_version_parsed_from_stderr(monkeypatch):
@@ -87,7 +99,7 @@ def test_version_parsed_from_stderr(monkeypatch):
         ),
     )
     data = capabilities.collect_capabilities()
-    assert data["externalTools"]["pdftotext"] == "26.11.0"
+    assert data["external_tools"]["pdftotext"] == "26.11.0"
 
 
 def test_unparsable_version_is_null(monkeypatch):
@@ -98,7 +110,7 @@ def test_unparsable_version_is_null(monkeypatch):
         lambda *args, **kwargs: SimpleNamespace(stdout="", stderr="", returncode=1),
     )
     data = capabilities.collect_capabilities()
-    assert data["externalTools"] == dict.fromkeys(TOOL_KEYS)
+    assert data["external_tools"] == dict.fromkeys(TOOL_KEYS)
 
 
 def test_probe_failure_is_tolerated(monkeypatch):
@@ -109,7 +121,7 @@ def test_probe_failure_is_tolerated(monkeypatch):
 
     monkeypatch.setattr(capabilities.subprocess, "run", boom)
     data = capabilities.collect_capabilities()
-    assert data["externalTools"] == dict.fromkeys(TOOL_KEYS)
+    assert data["external_tools"] == dict.fromkeys(TOOL_KEYS)
 
 
 def test_main_prints_json(monkeypatch, capsys):
@@ -117,8 +129,8 @@ def test_main_prints_json(monkeypatch, capsys):
     capabilities.main(fmt=capabilities.CapabilitiesFormat.json)
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
-    assert payload["schemaVersion"] == 1
-    assert set(payload["externalTools"]) == TOOL_KEYS
+    assert payload["schema_version"] == 2
+    assert set(payload["external_tools"]) == TOOL_KEYS
 
 
 def test_format_enum_has_json_only():

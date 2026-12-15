@@ -333,8 +333,8 @@ class TestMathBucket:
 
     def test_bucket_with_insertions_still_reports_edits(self):
         buckets = wer._bucket_rates([], ["x = 1"])
-        assert buckets["math"]["referenceWords"] == 0
-        assert buckets["math"]["wordEdits"] == 3
+        assert buckets["math"]["reference_words"] == 0
+        assert buckets["math"]["word_edits"] == 3
         assert buckets["math"]["wer"] is None
 
 
@@ -342,9 +342,9 @@ class TestRateRow:
     def test_row_has_wer_cer_and_buckets(self):
         row = wer._rate_row(1, ["The cat sat."], ["The cat set."], include_text=False)
         assert row["page"] == 1
-        assert row["referenceWords"] == 3
+        assert row["reference_words"] == 3
         assert row["wer"] == 1 / 3
-        assert row["referenceChars"] == len("The cat sat.")
+        assert row["reference_chars"] == len("The cat sat.")
         assert row["cer"] == 1 / len("The cat sat.")
         assert set(row["buckets"]) == {"prose", "math"}
 
@@ -472,7 +472,7 @@ class TestCompareRun:
         pdf = tmp_path / "doc.pdf"
         pdf.write_bytes(b"%PDF")
         monkeypatch.setattr(
-            wer, "pdf_metadata", lambda path: {"producer": "pdfTeX", "pages": "2"}
+            wer, "pdf_metadata", lambda path: {"producer": "pdf_te_x", "pages": "2"}
         )
         monkeypatch.setattr(wer, "page_count", lambda path: 2)
         monkeypatch.setattr(
@@ -518,7 +518,7 @@ class TestCompareRun:
         monkeypatch.setattr(wer, "text_layer", lambda path: ["a\nb\nc"])
         monkeypatch.setattr(wer, "ocr_text", lambda *args, **kwargs: {1: "a\nb\nc"})
         result = wer.compare(self._args(pdf, "--keep-running-lines"))
-        assert result["runningLines"]["enabled"] is False
+        assert result["running_lines"]["enabled"] is False
         assert result["measurement"] == "agreement"
 
     def test_markdown_names_measurement_and_buckets(
@@ -563,8 +563,8 @@ class TestIcdarRun:
         )
         result = wer.icdar(args)
         assert result["measurement"] == "agreement"
-        assert result["summary"]["microWer"] is not None
-        assert result["summary"]["microCer"] is not None
+        assert result["summary"]["micro_wer"] is not None
+        assert result["summary"]["micro_cer"] is not None
         assert result["summary"]["buckets"]["prose"]["wer"] is not None
         markdown = wer.render_icdar_markdown(result)
         assert "agreement" in markdown

@@ -268,8 +268,8 @@ class TestReplaceCoverCLI:
         # A stale backup with one page must not replace the three-page PDF.
         bak = sample_pdf.with_name(sample_pdf.name + ".bak")
         with pikepdf.open(sample_pdf) as pdf:
-            pdf.pages.remove(pdf.pages[1])
-            pdf.pages.remove(pdf.pages[1])
+            del pdf.pages[1]
+            del pdf.pages[1]
             pdf.save(bak)
 
         result = runner.invoke(
@@ -283,8 +283,8 @@ class TestReplaceCoverCLI:
     def test_from_backup_reads_the_backup(self, sample_pdf: Path, sample_jpeg: Path):
         bak = sample_pdf.with_name(sample_pdf.name + ".bak")
         with pikepdf.open(sample_pdf) as pdf:
-            pdf.pages.remove(pdf.pages[1])
-            pdf.pages.remove(pdf.pages[1])
+            del pdf.pages[1]
+            del pdf.pages[1]
             pdf.save(bak)
 
         result = runner.invoke(

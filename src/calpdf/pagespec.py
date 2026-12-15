@@ -82,7 +82,7 @@ def _parse_token(token: str, page_count: int, allow_end: bool) -> list[int]:
             f"Page spec element '{token}' is outside the document "
             f"(page count {page_count}).",
             ErrorCode.ARGUMENT,
-            {"pages": token, "pageCount": page_count},
+            {"pages": token, "page_count": page_count},
         )
     return list(range(start, end + 1))
 

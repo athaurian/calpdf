@@ -21,13 +21,13 @@ With `--format json`, one object is printed:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "book.pdf",
   "pages": 404,
   "version": "1.7",
-  "sizeBytes": 12345678,
-  "outline": { "topLevel": 12, "total": 37 },
-  "pagesDetail": [
+  "size_bytes": 12345678,
+  "outline": { "top_level": 12, "total": 37 },
+  "pages_detail": [
     { "number": 1, "width": 612.0, "height": 792.0, "rotate": 0 }
   ]
 }
@@ -38,7 +38,7 @@ With `--format json`, one object is printed:
 | `file`        | Input path.                                                   |
 | `pages`       | Page count.                                                   |
 | `version`     | PDF specification version.                                    |
-| `sizeBytes`   | File size in bytes.                                           |
-| `outline`     | Bookmark counts: `topLevel` entries and `total` entries in the whole tree. |
-| `pagesDetail` | One entry per page with the MediaBox size after rotation and the rotation angle. |
+| `size_bytes`   | File size in bytes.                                           |
+| `outline`     | Bookmark counts: `top_level` entries and `total` entries in the whole tree. |
+| `pages_detail` | One entry per page with the MediaBox size after rotation and the rotation angle. |
 

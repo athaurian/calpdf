@@ -27,18 +27,18 @@ Malformed entries are skipped and reported in `warnings`.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "file": "quiz.pdf",
   "pages": 4,
   "tagged": true,
   "entries": [
-    { "page": 1, "role": "Document", "alt": null, "actualText": null },
-    { "page": 1, "role": "H1", "alt": null, "actualText": "Question 1" },
+    { "page": 1, "role": "Document", "alt": null, "actual_text": null },
+    { "page": 1, "role": "H1", "alt": null, "actual_text": "Question 1" },
     {
       "page": 2,
       "role": "Formula",
       "alt": "\\overline{A \\cup B}",
-      "actualText": null
+      "actual_text": null
     }
   ],
   "warnings": []
@@ -49,7 +49,7 @@ Malformed entries are skipped and reported in `warnings`.
 - `page` is the 1-based page number from `/Pg`, inherited from the parent
   element when the element has none, or `null` when it cannot be resolved
 - `role` is the `/S` role name without the leading slash
-- `alt` is `/Alt` and `actualText` is `/ActualText`, each `null` when absent or
+- `alt` is `/Alt` and `actual_text` is `/ActualText`, each `null` when absent or
   empty
 - `tagged` is `false` when the document has no usable `/StructTreeRoot`
 - `warnings` lists skipped kids, cycles, and truncation at the depth limit

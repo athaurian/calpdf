@@ -25,22 +25,22 @@ calpdf apply-toc book.pdf empty.json
 | `--overwrite`         | Off      | Replace an existing output file.                                                     |
 | `--dry-run`           | Off      | Validate the ToC against the document and report the result without writing the PDF. |
 | `--invalidate-signatures` | Off  | Apply the ToC to a digitally signed PDF, invalidating its signatures.                |
-| `-f`, `--format [text\|json]` | `text` | `json` prints a `schemaVersion: 1` result object for the dry run and the real run. |
+| `-f`, `--format [text\|json]` | `text` | `json` prints a `schema_version: 1` result object for the dry run and the real run. |
 
 ## Dry run
 
-`--dry-run` opens the same source document a real run would use, validates every entry, and prints a summary with the target path, the document page count, and the number of bookmarks. It creates no backup and writes no PDF. An empty list reports that applying it would clear the outline. With `--format json` the dry run prints the same object as a real run, with `"dryRun": true`.
+`--dry-run` opens the same source document a real run would use, validates every entry, and prints a summary with the target path, the document page count, and the number of bookmarks. It creates no backup and writes no PDF. An empty list reports that applying it would clear the outline. With `--format json` the dry run prints the same object as a real run, with `"dry_run": true`.
 
 ## Validation and page labels
 
 Before modifying the PDF, `apply-toc` validates every entry against the [ToC JSON format](../reference/toc-json-format.md):
 
 - **`title`:** Must be a non-empty string.
-- **`pageNumber`:** Must be an integer between `1` and the document's [physical page](../glossary.md#physical-page) count. Entries exported with `"pageNumber": null` are rejected until you assign a valid page number.
+- **`page_number`:** Must be an integer between `1` and the document's [physical page](../glossary.md#physical-page) count. Entries exported with `"page_number": null` are rejected until you assign a valid page number.
 - **`children`:** Must be a list of nested bookmark entries.
 - **Nesting depth:** The tree may nest at most 10 levels. An entry at depth 11 is rejected.
 
-Each error names the entry path, such as `root[0].children[1].pageNumber`, so a large ToC is easy to repair.
+Each error names the entry path, such as `root[0].children[1].page_number`, so a large ToC is easy to repair.
 
 Replacing bookmarks only updates the outline tree. Existing custom [page labels](../glossary.md#page-label) in the PDF (such as Roman numerals `i–xii` for [front matter](../glossary.md#front-matter)) are preserved intact.
 

@@ -54,37 +54,37 @@ JSON output is a list of ToC entries in the same format as
 [
   {
     "title": "1 Fundamentals",
-    "pageNumber": 17,
+    "page_number": 17,
     "children": [],
     "confidence": 0.9898,
-    "levelConfidence": 0.95,
+    "level_confidence": 0.95,
     "evidence": {
-      "printedPage": "3",
-      "printedPageEnd": null,
-      "pageMapping": "page-labels",
-      "headingPage": 17,
-      "pageDistance": 0,
-      "titleSimilarity": 1.0,
-      "levelSource": "toc-prefix",
+      "printed_page": "3",
+      "printed_page_end": null,
+      "page_mapping": "page-labels",
+      "heading_page": 17,
+      "page_distance": 0,
+      "title_similarity": 1.0,
+      "level_source": "toc-prefix",
       "provenance": "reconciled_confirmed",
-      "calibrationBucket": 0,
-      "bodyConfirmed": true
+      "calibration_bucket": 0,
+      "body_confirmed": true
     }
   }
 ]
 ```
 
-- `pageNumber` is always a physical page, counting from 1
+- `page_number` is always a physical page, counting from 1
 - `confidence` is between 0 and 1. It estimates the precision of the entry's
   provenance tier and calibration bucket, and it is the only score
   `--min-confidence` gates
-- `levelConfidence` is between 0 and 1. It estimates the reliability of the
+- `level_confidence` is between 0 and 1. It estimates the reliability of the
   nesting depth and is never used to prune
 - `evidence` records the printed page token, how it was mapped, the matched
   heading page, the page distance, and the title similarity
 - `evidence.provenance` names the confidence tier and
-  `evidence.calibrationBucket` its bucket inside that tier
-- **`evidence.levelSource`:** Names the signal that set the level (`toc-global`,
+  `evidence.calibration_bucket` its bucket inside that tier
+- **`evidence.level_source`:** Names the signal that set the level (`toc-global`,
   `toc-prefix`, `toc-indent`, `heading-tier`, `heading-only`, or
   `subtree-numbering`).
 - `evidence.recovery` appears only on entries recovered after reconciliation
@@ -220,7 +220,7 @@ shrunk toward the tier prior, fitted with five-fold book-grouped
 [cross-validation](../glossary.md#cross-validation) on the
 [dev split](../glossary.md#dev-split). No global regression is fitted.
 
-[`levelConfidence`](../glossary.md#level-confidence) is high for explicit
+[`level_confidence`](../glossary.md#level-confidence) is high for explicit
 numbering or a global ToC skeleton, medium for an indent or font tier, and low
 for a fallback or a level clamped by `--max-depth`.
 
@@ -262,7 +262,7 @@ depth returns there instead of staying at a clamped level.
 A ToC has a skeleton when its numbering implies at least two depths, or when
 it has more than one x band and at least one observed parent-child hint.
 Without a skeleton the per-entry levels are kept unchanged. Entries processed
-by this pass report `levelSource` `toc-global` in the JSON evidence.
+by this pass report `level_source` `toc-global` in the JSON evidence.
 
 ### Chapter-bounded subtree induction
 

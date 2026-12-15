@@ -163,12 +163,12 @@ Every command accepts `--format json` and prints one object on stdout.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schema_version": 1,
   "command": "extract-pages",
   "input": "/abs/book.pdf",
   "output": "/abs/selected.pdf",
   "pages": 3,
-  "pageNumbers": [3, 1, 1],
+  "page_numbers": [3, 1, 1],
   "warnings": []
 }
 ```
@@ -176,10 +176,10 @@ Every command accepts `--format json` and prints one object on stdout.
 - `input` is a path string, or a list of paths for `merge-pages`.
 - `output` is the written PDF, or the output directory for `split-pages`.
 - `pages` is the number of pages written.
-- `pageNumbers` lists the pages that were selected or modified.
+- `page_numbers` lists the pages that were selected or modified.
 - `split-pages` adds an `outputs` list with `file` and `pages` per part.
 - `rotate-pages` adds `degrees`, `crop-pages` adds `box`.
-- In-place runs add `inPlace` and `backup`.
+- In-place runs add `in_place` and `backup`.
 
 ## In-place writes
 
