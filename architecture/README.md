@@ -15,7 +15,8 @@ Internal engineering record for calpdf. Published documentation lives in `docs/`
 | `history/2026-12-11-iteration-results.md` | frozen | Changes made after the code review |
 | `decisions/` | empty | ADRs, none yet |
 | `specs/` | empty | Specifications, none yet |
-| `backlog.md` | living | Deferred work, none recorded yet |
+| `backlog.md` | living | Deferred work, including TEXIFY-1 |
+| `handoffs/2026-12-15-texify-cloud-probe.md` | reference | Hosted vision probe for the texify replacement question |
 
 ## Reading order
 

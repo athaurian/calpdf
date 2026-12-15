@@ -1,17 +1,18 @@
-"""Math OCR for one PDF region, backed by texify.
+"""Math OCR for one PDF region, backed by a hosted vision model.
 
-texify and its pinned transformers live in the optional ``math`` extra, so
-both are imported lazily inside the command. The region is rendered with
-pdftoppm, like region OCR, and recognized with greedy decoding.
-
-Install the extra on CPU with ``uv tool install --torch-backend cpu
-'calpdf[math]'`` so torch does not pull the CUDA wheels.
+The region is rendered with pdftoppm, like region OCR, and sent to a
+hosted NVIDIA vision model through the shared ``nim-client`` package. The
+client needs a hosted account key in the ``NVIDIA_API_KEY`` environment
+variable. The crop is sent to the hosted service on every call, so callers consent to
+the hosted route by running the command.
 """
 
 from __future__ import annotations
 
 import json
 import math
+import os
+import re
 import tempfile
 from enum import StrEnum
 from pathlib import Path
@@ -19,7 +20,6 @@ from typing import Any
 
 import pikepdf
 import typer
-from PIL import Image
 
 from calpdf import output
 from calpdf.common import (
@@ -32,9 +32,37 @@ from calpdf.common import (
     run_tool,
 )
 from calpdf.errors import CalpdfError, ErrorCode, fail
+from calpdf.nim import DocumentClient, NimClient, image_part, text_part
 
 _DEFAULT_DPI = 300
-_INSTALL_HINT = "Install the optional math extra: pip install 'calpdf\\[math]'"
+_BACKEND = "nvidia-nim-chat"
+_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+_BASE_URL = "https://integrate.api.nvidia.com/v1"
+_API_KEY_ENV = "NVIDIA_API_KEY"
+_MAX_TOKENS = 32768
+_PROMPT = (
+    "Transcribe the mathematical formula in this image to LaTeX.\n"
+    "Return only the LaTeX, with no prose and no dollar delimiters.\n"
+    "Preserve superscripts, subscripts, fractions, integrals, limits and signs exactly."
+)
+_FENCE = re.compile(r"```(?:latex|tex)?[^\S\n]*\n?(.*?)```", re.DOTALL)
+
+
+def _clean_latex(reply: str) -> str:
+    """Extract LaTeX from a fenced block, then strip one delimiter pair."""
+    text = reply.strip()
+    fenced = _FENCE.search(text)
+    if fenced:
+        text = fenced.group(1).strip()
+    for left, right in (("$$", "$$"), ("\\[", "\\]"), ("\\(", "\\)"), ("$", "$")):
+        if (
+            text.startswith(left)
+            and text.endswith(right)
+            and len(text) >= len(left) + len(right)
+        ):
+            text = text[len(left) : len(text) - len(right)]
+            break
+    return text.strip()
 
 
 class MathOcrFormat(StrEnum):
@@ -151,27 +179,46 @@ def _clip_region(
 
 
 # ---------------------------------------------------------------------------
-# texify
+# Hosted vision model
 # ---------------------------------------------------------------------------
 
 
-def _load_texify() -> tuple[Any, Any, Any]:
-    """Import texify lazily and return its inference callables.
-
-    texify and transformers come from the ``math`` extra, so a base install
-    without them must still run every other command.
-    """
-    try:
-        from texify.inference import batch_inference
-        from texify.model.model import load_model
-        from texify.model.processor import load_processor
-    except ImportError as exc:
+def _default_client() -> NimClient:
+    """Build the shared hosted client from the environment account key."""
+    key = os.environ.get(_API_KEY_ENV, "").strip()
+    if not key:
         raise CalpdfError(
-            f"Math OCR needs texify, which is not installed. {_INSTALL_HINT}",
+            f"Math OCR needs a hosted NVIDIA account key in the "
+            f"{_API_KEY_ENV} environment variable.",
             ErrorCode.TOOL_MISSING,
-            {"tool": "texify", "extra": "math"},
+            {"tool": "nim-client", "env": _API_KEY_ENV},
+        )
+    return NimClient(_BASE_URL, key)
+
+
+def _recognize(png: Path, client: DocumentClient) -> str:
+    """Transcribe one formula crop through the hosted client."""
+    try:
+        reply = client.chat(
+            _MODEL,
+            [
+                {
+                    "role": "user",
+                    "content": [image_part(png), text_part(_PROMPT)],
+                }
+            ],
+            max_tokens=_MAX_TOKENS,
+            temperature=0.0,
+        )
+    except CalpdfError:
+        raise
+    except Exception as exc:
+        raise CalpdfError(
+            f"Hosted formula transcription failed: {message(exc)}",
+            ErrorCode.TOOL_FAILED,
+            {"tool": _BACKEND},
         ) from exc
-    return batch_inference, load_model, load_processor
+    return _clean_latex(reply)
 
 
 def _render_region(
@@ -219,21 +266,6 @@ def _render_region(
     return png
 
 
-def _recognize(
-    png: Path,
-    batch_inference: Any,
-    load_model: Any,
-    load_processor: Any,
-) -> str:
-    """Run texify on *png* with greedy decoding and return the LaTeX."""
-    model = load_model()
-    processor = load_processor()
-    with Image.open(png) as opened:
-        image = opened.convert("RGB")
-    results = batch_inference([image], model, processor, temperature=0.0)
-    return str(results[0]).strip() if results else ""
-
-
 # ---------------------------------------------------------------------------
 # The command pipeline
 # ---------------------------------------------------------------------------
@@ -245,13 +277,16 @@ def collect_math_ocr(
     bbox: str,
     *,
     dpi: int = _DEFAULT_DPI,
+    client: DocumentClient | None = None,
 ) -> dict[str, Any]:
     """OCR one formula region of one page and return the LaTeX report.
 
     The region is ``x0,y0,x1,y1`` in PDF points from the top-left corner of
     the displayed page. It is clipped to the page with a warning. Geometry is
     validated before the external tools are checked, so a bad bbox reports
-    CALPDF-E002 even on a machine without pdftoppm or texify.
+    CALPDF-E002 even on a machine without pdftoppm or an account key. Tests
+    inject a fake client. The CLI builds the shared hosted client from the
+    ``NVIDIA_API_KEY`` environment variable.
     """
     input_pdf = input_pdf.expanduser()
     _validate_input(input_pdf)
@@ -277,20 +312,11 @@ def collect_math_ocr(
         )
 
         require_tool("pdftoppm")
-        batch_inference, load_model, load_processor = _load_texify()
+        active_client = client if client is not None else _default_client()
 
         with tempfile.TemporaryDirectory(prefix="calpdf-math-ocr-") as tmp:
             png = _render_region(input_pdf, page_number, clipped, dpi, Path(tmp))
-            try:
-                latex = _recognize(png, batch_inference, load_model, load_processor)
-            except CalpdfError:
-                raise
-            except Exception as exc:
-                raise CalpdfError(
-                    f"texify failed: {message(exc)}",
-                    ErrorCode.TOOL_FAILED,
-                    {"tool": "texify"},
-                ) from exc
+            latex = _recognize(png, active_client)
 
     if not latex:
         warnings.append(
@@ -303,7 +329,7 @@ def collect_math_ocr(
         "pages": page_count,
         "bbox": [clipped[0], clipped[1], clipped[2], clipped[3]],
         "dpi": dpi,
-        "backend": "texify",
+        "backend": _BACKEND,
         "latex": latex,
         "warnings": warnings,
     }
@@ -379,12 +405,13 @@ def math_ocr(
         False, "--overwrite", help="Replace an existing --output file"
     ),
 ) -> None:
-    """OCR one formula region of a PDF page with texify and return LaTeX.
+    """OCR one formula region of a PDF page and return LaTeX.
 
     The region is x0,y0,x1,y1 in PDF points from the top-left corner of the
-    displayed page. It is rendered with pdftoppm and recognized by texify
-    with greedy decoding. Requires the optional 'math' extra, which pins
-    texify 0.2.1 and transformers 4.44.2.
+    displayed page. It is rendered with pdftoppm and transcribed by a hosted
+    NVIDIA vision model through the shared NIM client. Requires the
+    NVIDIA_API_KEY environment variable. The crop is sent to the hosted service on
+    every call.
     """
     try:
         result = collect_math_ocr(input_pdf, page_number, bbox, dpi=dpi)

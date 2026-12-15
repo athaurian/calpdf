@@ -1,7 +1,8 @@
 """Math OCR command: bbox validation, dependency errors, and LaTeX output."""
 
+import base64
+import io
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -12,10 +13,12 @@ from calpdf import math_ocr
 from calpdf.cli import app
 from calpdf.common import ToolMissingError
 from calpdf.errors import CalpdfError, ErrorCode
+from calpdf.nim import NimError
 
 runner = CliRunner()
 
-LATEX = "$$\\frac{a}{b}$$"
+RAW_LATEX = "$$\\frac{a}{b}$$"
+LATEX = "\\frac{a}{b}"
 
 
 def _fake_render(input_pdf, page_number, bbox, dpi, workdir):
@@ -25,22 +28,38 @@ def _fake_render(input_pdf, page_number, bbox, dpi, workdir):
     return path
 
 
-def _patch_success(monkeypatch) -> dict:
-    """Replace the tools and the model with fakes that return LATEX."""
+class _FakeClient:
+    """Stand in for the hosted client and record the chat call."""
+
+    def __init__(
+        self, calls: dict, reply: str = RAW_LATEX, error: Exception | None = None
+    ):
+        self.calls = calls
+        self.reply = reply
+        self.error = error
+
+    def chat(self, model, messages, *, max_tokens=2048, temperature=0.0):
+        self.calls["model"] = model
+        self.calls["max_tokens"] = max_tokens
+        self.calls["temperature"] = temperature
+        content = messages[0]["content"]
+        self.calls["prompt"] = content[1]["text"]
+        data_url = content[0]["image_url"]["url"]
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+        with Image.open(io.BytesIO(raw)) as image:
+            self.calls["size"] = image.size
+        if self.error is not None:
+            raise self.error
+        return self.reply
+
+
+def _patch_success(monkeypatch, reply: str = RAW_LATEX, error=None) -> dict:
+    """Replace the tools and the hosted client with fakes."""
     calls: dict = {}
-
-    def fake_batch_inference(images, model, processor, temperature=0.0):
-        calls["temperature"] = temperature
-        calls["size"] = images[0].size
-        return [LATEX]
-
+    fake = _FakeClient(calls, reply=reply, error=error)
     monkeypatch.setattr(math_ocr, "require_tool", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(math_ocr, "_render_region", _fake_render)
-    monkeypatch.setattr(
-        math_ocr,
-        "_load_texify",
-        lambda: (fake_batch_inference, lambda: "model", lambda: "processor"),
-    )
+    monkeypatch.setattr(math_ocr, "_default_client", lambda: fake)
     return calls
 
 
@@ -95,13 +114,15 @@ def test_page_must_be_in_range(sample_pdf_with_toc: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_missing_texify_reports_the_extra(monkeypatch, sample_pdf_with_toc: Path):
+def test_missing_account_key_reports_the_env_var(
+    monkeypatch, sample_pdf_with_toc: Path
+):
     monkeypatch.setattr(math_ocr, "require_tool", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setitem(sys.modules, "texify", None)
-    with pytest.raises(CalpdfError, match=r"math extra") as excinfo:
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    with pytest.raises(CalpdfError, match="NVIDIA_API_KEY") as excinfo:
         math_ocr.collect_math_ocr(sample_pdf_with_toc, 1, "10,10,100,50")
     assert excinfo.value.code == ErrorCode.TOOL_MISSING
-    assert excinfo.value.detail == {"tool": "texify", "extra": "math"}
+    assert excinfo.value.detail == {"tool": "nim-client", "env": "NVIDIA_API_KEY"}
 
 
 def test_missing_pdftoppm_reports_the_tool(monkeypatch, sample_pdf_with_toc: Path):
@@ -130,12 +151,15 @@ def test_collect_math_ocr_returns_latex(monkeypatch, sample_pdf_with_toc: Path):
         "pages": 5,
         "bbox": [60.0, 50.0, 400.0, 100.0],
         "dpi": 150,
-        "backend": "texify",
+        "backend": "nvidia-nim-chat",
         "latex": LATEX,
         "warnings": [],
     }
     assert calls["temperature"] == 0.0
     assert calls["size"] == (24, 12)
+    assert calls["model"] == math_ocr._MODEL
+    assert calls["max_tokens"] == 32768
+    assert "Transcribe the mathematical formula" in calls["prompt"]
 
 
 def test_collect_math_ocr_clamps_to_the_page(monkeypatch, sample_pdf_with_toc: Path):
@@ -165,7 +189,7 @@ def test_cli_math_ocr_prints_json(monkeypatch, sample_pdf_with_toc: Path):
     )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    assert payload["backend"] == "texify"
+    assert payload["backend"] == "nvidia-nim-chat"
     assert payload["latex"] == LATEX
 
 
@@ -188,15 +212,26 @@ def test_cli_math_ocr_text_format(monkeypatch, sample_pdf_with_toc: Path):
     assert result.output.strip() == LATEX
 
 
-def test_cli_math_ocr_reports_the_missing_extra(monkeypatch, sample_pdf_with_toc: Path):
+def test_cli_math_ocr_reports_the_missing_key(monkeypatch, sample_pdf_with_toc: Path):
     monkeypatch.setattr(math_ocr, "require_tool", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setitem(sys.modules, "texify", None)
+    monkeypatch.setattr(math_ocr, "_render_region", _fake_render)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     result = runner.invoke(
         app,
         ["math-ocr", str(sample_pdf_with_toc), "--page", "1", "--bbox", "10,10,100,50"],
     )
     assert result.exit_code == 1
-    assert "calpdf[math]" in result.output
+    assert "NVIDIA_API_KEY" in result.output
+
+
+def test_hosted_failure_maps_to_tool_failed(monkeypatch, sample_pdf_with_toc: Path):
+    _patch_success(monkeypatch, error=NimError("hosted route down"))
+    with pytest.raises(
+        CalpdfError, match="Hosted formula transcription failed"
+    ) as excinfo:
+        math_ocr.collect_math_ocr(sample_pdf_with_toc, 1, "60,50,400,100")
+    assert excinfo.value.code == ErrorCode.TOOL_FAILED
+    assert excinfo.value.detail == {"tool": "nvidia-nim-chat"}
 
 
 def test_cli_math_ocr_writes_output_file(
