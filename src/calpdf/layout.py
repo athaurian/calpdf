@@ -71,10 +71,23 @@ def _char(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _points(item: dict[str, Any]) -> list[list[float]]:
+    """Return the element's own point list, empty when pdfplumber has none."""
+    raw = item.get("pts")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    points: list[list[float]] = []
+    for point in raw:
+        if isinstance(point, (list, tuple)) and len(point) >= 2:
+            points.append([_number(point[0]), _number(point[1])])
+    return points
+
+
 def _rule(item: dict[str, Any], kind: str) -> dict[str, Any]:
     return {
         "kind": kind,
         **_box(item),
+        "points": _points(item),
         "line_width": _optional_number(item.get("linewidth")),
         "stroke": bool(item.get("stroke")),
         "fill": bool(item.get("fill")),

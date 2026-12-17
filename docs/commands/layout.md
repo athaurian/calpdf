@@ -90,7 +90,7 @@ Coordinates are PDF points with a top-left origin. The `y` axis grows downward f
 - `text` is the reading-order text and `char_count` counts every character on the page.
 - `chars` contains `text`, `x`, `y`, `width`, `height`, `size`, and `font`, with `x` and `y` at the top-left corner of the glyph box.
 - `chars_truncated` is `true` when `--max-chars` cut the list.
-- `rules` merges lines, rectangles, and curves, sorted by `y` then `x`. Each record carries `kind` and the box, plus `line_width` and the `stroke`/`fill` flags.
+- `rules` merges lines, rectangles, and curves, sorted by `y` then `x`. Each record carries `kind` and the box, plus `points` for the element's own point list (line endpoints, rectangle corners, curve control points), `line_width`, and the `stroke`/`fill` flags. `points` is an empty list when pdfplumber reports none.
 - `images` reports each image's `name`, box, and source pixel size.
 - `tables` reports each detected table's box, row and column counts, and `rows` of cell text. An empty cell is `""`.
 - `options` echoes the request.

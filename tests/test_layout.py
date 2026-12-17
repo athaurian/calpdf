@@ -151,13 +151,27 @@ class TestCollectLayout:
         rules = result["layout"][0]["rules"]
 
         assert {rule["kind"] for rule in rules} == {"line", "rect", "curve"}
-        keys = {"kind", "x", "y", "width", "height", "line_width", "stroke", "fill"}
+        keys = {
+            "kind",
+            "x",
+            "y",
+            "width",
+            "height",
+            "points",
+            "line_width",
+            "stroke",
+            "fill",
+        }
         assert all(set(rule) == keys for rule in rules)
 
         horizontal = [
             rule for rule in rules if rule["kind"] == "line" and rule["width"] == 100.0
         ]
         assert horizontal and horizontal[0]["height"] == 0.0
+        assert horizontal[0]["points"] == [
+            [horizontal[0]["x"], horizontal[0]["y"]],
+            [horizontal[0]["x"] + 100.0, horizontal[0]["y"]],
+        ]
 
         bar = [
             rule
