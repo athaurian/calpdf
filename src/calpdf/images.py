@@ -94,7 +94,7 @@ def _number(token: str, cast: type = int) -> Any:
 def _parse_list_row(line: str) -> dict[str, Any] | None:
     """Turn one pdfimages -list row into a record, or None for a header."""
     parts = line.split()
-    # page num type width height color comp bpc enc interp obj gen x-ppi y-ppi size ratio
+    # page num type width height color comp bpc enc interp obj gen x-ppi y-ppi size
     if len(parts) < 16 or not parts[0].isdigit():
         return None
     return {
@@ -153,13 +153,12 @@ def collect_images(
         if pages is not None and pages.strip()
         else list(range(1, total_pages + 1))
     )
-    if extract is not None:
-        if not extract.is_dir():
-            raise CalpdfError(
-                f"Extraction directory '{extract}' does not exist.",
-                ErrorCode.WRITE,
-                {"path": str(extract)},
-            )
+    if extract is not None and not extract.is_dir():
+        raise CalpdfError(
+            f"Extraction directory '{extract}' does not exist.",
+            ErrorCode.WRITE,
+            {"path": str(extract)},
+        )
     require_tool("pdfimages")
 
     records: list[dict[str, Any]] = []
@@ -235,11 +234,9 @@ def _extract(
                 f"Pages {first}-{last}: pdfimages wrote {len(files)} files for "
                 f"{len(rows)} listed images, so files are reported unpaired."
             )
-            extracted.extend(
-                {"file": str(entry), "paired": False} for entry in files
-            )
+            extracted.extend({"file": str(entry), "paired": False} for entry in files)
             continue
-        for entry, row in zip(files, rows):
+        for entry, row in zip(files, rows, strict=True):
             extracted.append(
                 {
                     "file": str(entry),
