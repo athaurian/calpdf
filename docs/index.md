@@ -30,6 +30,7 @@ calpdf is a command-line toolkit for sanitizing and repairing PDFs. Use the comm
 | [`cascade`](commands/cascade.md)                                        | Extract a PDF through the staged cascade with per-page profiling, tier routing, caching, and a resumable ledger                 |
 | [`search`](commands/search.md)                                          | Search page text with literal or regular expression patterns                                                                   |
 | [`layout`](commands/layout.md)                                          | Report per-page layout geometry: character boxes, drawn rules, image boxes, and table cells                                    |
+| [`images`](commands/images.md)                                          | List embedded images with native dimensions, and optionally extract them                                                     |
 | [`model`](commands/model.md)                                            | Build the canonical document model: typed blocks, reading order, and provenance                                                |
 | [`patch`](commands/corrections.md)                                      | Create, apply, and revert audited correction patches                                                                            |
 | [`review`](commands/corrections.md)                                     | Accept or reject patches, approve or reopen the document                                                                        |

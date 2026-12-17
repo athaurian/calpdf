@@ -16,7 +16,7 @@ calpdf capabilities --format json
 | `calpdf_version` | Installed package version.                                                                                                                         |
 | `commands`       | Top-level command names registered directly on the CLI, in alphabetical order. The `library` group is not listed.                                  |
 | `features`       | Capability flags derived from the commands each feature requires.                                                                                  |
-| `external_tools` | Versions of `ocrmypdf`, `tesseract`, `qpdf`, `pdftotext`, `pdftohtml`, and `gs`, or `null` when a tool is missing or its version cannot be parsed. |
+| `external_tools` | Versions of `ocrmypdf`, `tesseract`, `qpdf`, `pdftotext`, `pdftoppm`, `pdftohtml`, `pdfimages`, and `gs`, or `null` when a tool is missing or its version cannot be parsed. |
 
 ## Options
 
@@ -61,6 +61,7 @@ tool the command requires is installed, so check `external_tools` as well.
     "extract-pages",
     "fill-form",
     "form-fields",
+    "images",
     "info",
     "layout",
     "link-refs",
@@ -86,6 +87,7 @@ tool the command requires is installed, so check `external_tools` as well.
     "annotations": true,
     "pages": true,
     "forms": true,
+    "images": true,
     "encryption": false
   },
   "external_tools": {
@@ -94,6 +96,7 @@ tool the command requires is installed, so check `external_tools` as well.
     "qpdf": "12.4.3",
     "pdftotext": "26.11.0",
     "pdftohtml": "26.11.0",
+    "pdfimages": "26.11.0",
     "gs": "10.08.1"
   }
 }

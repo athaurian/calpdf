@@ -14,6 +14,7 @@ FEATURE_KEYS = {
     "forms",
     "model",
     "layout",
+    "images",
     "cascade",
     "correction",
     "encryption",
@@ -25,6 +26,7 @@ TOOL_KEYS = {
     "pdftotext",
     "pdftoppm",
     "pdftohtml",
+    "pdfimages",
     "gs",
 }
 
@@ -44,7 +46,7 @@ def test_command_list_matches_the_registered_cli():
 
     registered = {command.name for command in app.registered_commands}
     names = capabilities.command_names()
-    assert len(names) == 30
+    assert len(names) == 31
     assert len(set(names)) == len(names)
     assert set(names) == registered
     assert list(names) == sorted(names)

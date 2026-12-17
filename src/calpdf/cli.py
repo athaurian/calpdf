@@ -12,6 +12,7 @@ from calpdf import (
     errors,
     extract,
     forms,
+    images,
     info,
     layout,
     library,
@@ -142,6 +143,7 @@ app.command("merge-pages")(pages.merge_pages)
 app.command("split-pages")(pages.split_pages)
 app.command("rotate-pages")(pages.rotate_pages)
 app.command("crop-pages")(pages.crop_pages)
+app.command("images")(images.main)
 app.command("form-fields")(forms.form_fields)
 app.command("fill-form")(forms.fill_form)
 

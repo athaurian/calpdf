@@ -26,6 +26,7 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
     "extract-pages",
     "fill-form",
     "form-fields",
+    "images",
     "info",
     "layout",
     "link-refs",
@@ -51,6 +52,7 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
     "annotations": true,
     "pages": true,
     "forms": true,
+    "images": true,
     "model": true,
     "layout": true,
     "cascade": true,
@@ -64,6 +66,7 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
     "pdftotext": "26.11.0",
     "pdftoppm": "26.12.0",
     "pdftohtml": "26.11.0",
+    "pdfimages": "26.11.0",
     "gs": "10.08.1"
   }
 }

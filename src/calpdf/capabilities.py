@@ -54,6 +54,7 @@ _FEATURE_COMMANDS: dict[str, tuple[str, ...]] = {
     "forms": ("form-fields", "fill-form"),
     "model": ("model",),
     "layout": ("layout",),
+    "images": ("images",),
     "cascade": ("cascade",),
     "correction": ("patch", "review"),
     "encryption": (),
@@ -68,6 +69,7 @@ _EXTERNAL_TOOLS: dict[str, tuple[str, ...]] = {
     "pdftotext": ("-v",),
     "pdftoppm": ("-v",),
     "pdftohtml": ("-v",),
+    "pdfimages": ("-v",),
     "gs": ("--version",),
 }
 
