@@ -196,20 +196,45 @@ def _default_client() -> NimClient:
     return NimClient(_BASE_URL, key)
 
 
-def _recognize(png: Path, client: DocumentClient) -> str:
-    """Transcribe one formula crop through the hosted client."""
+def _recognize(png: Path, client: DocumentClient) -> tuple[str, dict[str, Any]]:
+    """Transcribe one formula crop and keep the model and usage it reports.
+
+    The reply carries its own model name and token usage when the client
+    supports ``chat_reply``. Older clients return text only, so the report
+    falls back to the requested model with no usage.
+    """
+    details: dict[str, Any] = {"model": _MODEL}
+    detailed = getattr(client, "chat_reply", None)
     try:
-        reply = client.chat(
-            _MODEL,
-            [
-                {
-                    "role": "user",
-                    "content": [image_part(png), text_part(_PROMPT)],
-                }
-            ],
-            max_tokens=_MAX_TOKENS,
-            temperature=0.0,
-        )
+        if callable(detailed):
+            reply = detailed(
+                _MODEL,
+                [
+                    {
+                        "role": "user",
+                        "content": [image_part(png), text_part(_PROMPT)],
+                    }
+                ],
+                max_tokens=_MAX_TOKENS,
+                temperature=0.0,
+            )
+            text = reply.content
+            if reply.model:
+                details["model"] = reply.model
+            if reply.usage:
+                details["usage"] = reply.usage
+        else:
+            text = client.chat(
+                _MODEL,
+                [
+                    {
+                        "role": "user",
+                        "content": [image_part(png), text_part(_PROMPT)],
+                    }
+                ],
+                max_tokens=_MAX_TOKENS,
+                temperature=0.0,
+            )
     except CalpdfError:
         raise
     except Exception as exc:
@@ -218,7 +243,7 @@ def _recognize(png: Path, client: DocumentClient) -> str:
             ErrorCode.TOOL_FAILED,
             {"tool": _BACKEND},
         ) from exc
-    return _clean_latex(reply)
+    return _clean_latex(text), details
 
 
 def _render_region(
@@ -316,7 +341,7 @@ def collect_math_ocr(
 
         with tempfile.TemporaryDirectory(prefix="calpdf-math-ocr-") as tmp:
             png = _render_region(input_pdf, page_number, clipped, dpi, Path(tmp))
-            latex = _recognize(png, active_client)
+            latex, details = _recognize(png, active_client)
 
     if not latex:
         warnings.append(
@@ -330,6 +355,7 @@ def collect_math_ocr(
         "bbox": [clipped[0], clipped[1], clipped[2], clipped[3]],
         "dpi": dpi,
         "backend": _BACKEND,
+        **details,
         "latex": latex,
         "warnings": warnings,
     }

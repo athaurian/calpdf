@@ -152,6 +152,7 @@ def test_collect_math_ocr_returns_latex(monkeypatch, sample_pdf_with_toc: Path):
         "bbox": [60.0, 50.0, 400.0, 100.0],
         "dpi": 150,
         "backend": "nvidia-nim-chat",
+        "model": math_ocr._MODEL,
         "latex": LATEX,
         "warnings": [],
     }
@@ -167,6 +168,32 @@ def test_collect_math_ocr_clamps_to_the_page(monkeypatch, sample_pdf_with_toc: P
     result = math_ocr.collect_math_ocr(sample_pdf_with_toc, 1, "60,50,1000,1000")
     assert result["bbox"] == [60.0, 50.0, 612.0, 792.0]
     assert any("clamped" in warning for warning in result["warnings"])
+
+
+def test_collect_math_ocr_reports_model_and_usage(
+    monkeypatch, sample_pdf_with_toc: Path
+):
+    calls = _patch_success(monkeypatch)
+
+    class _DetailedClient(_FakeClient):
+        def chat_reply(self, model, messages, *, max_tokens=2048, temperature=0.0):
+            self.chat(model, messages, max_tokens=max_tokens, temperature=temperature)
+            from types import SimpleNamespace
+
+            return SimpleNamespace(
+                content=self.reply,
+                model="vendor/reported-model",
+                usage={"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+            )
+
+    monkeypatch.setattr(math_ocr, "_default_client", lambda: _DetailedClient(calls))
+    result = math_ocr.collect_math_ocr(sample_pdf_with_toc, 1, "60,50,400,100")
+    assert result["model"] == "vendor/reported-model"
+    assert result["usage"] == {
+        "prompt_tokens": 9,
+        "completion_tokens": 3,
+        "total_tokens": 12,
+    }
 
 
 # ---------------------------------------------------------------------------
