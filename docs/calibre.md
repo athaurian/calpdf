@@ -1,6 +1,8 @@
 # Calibre plugin
 
-Switching out of Calibre to a terminal just to swap a cover or fix a [bookmark tree](glossary.md#outline) is tedious. [`calibre-calpdf`](https://github.com/athaurian/calibre-calpdf) wraps `calpdf` in a Calibre dialog so you can run the same operations directly on the selected book in your library.
+[Calibre](https://calibre-ebook.com/) is a free ebook manager. A [Calibre library](reference/glossary.md#calibre-library) is a folder Calibre manages, containing `metadata.db` and one subfolder per book.
+
+Switching out of Calibre to a terminal just to swap a cover or fix a [bookmark tree](reference/glossary.md#outline) is tedious. [`calibre-calpdf`](https://github.com/athaurian/calibre-calpdf) wraps `calpdf` in a Calibre dialog so you can run the same operations directly on the selected book in your library.
 
 <figure class="screenshot">
   <img src="https://raw.githubusercontent.com/athaurian/calibre-calpdf/main/docs/screenshots/contents.png" alt="The CalPDF dialog on the Contents tab, showing a book's bookmarks as a tree.">
@@ -26,7 +28,7 @@ Switching out of Calibre to a terminal just to swap a cover or fix a [bookmark t
   <figcaption>The Cover tab shows a preview of the image before it replaces the first page or adds a new cover page.</figcaption>
 </figure>
 
-Both the plugin and the CLI share the same `book.pdf.bak` file. See [Backup behavior](reference/backup-behavior.md) for how [`.bak` baselines](glossary.md#bak-baseline) work.
+Both the plugin and the CLI share the same `book.pdf.bak` file. See [Backup behavior](reference/backup-behavior.md) for how [`.bak` baselines](reference/glossary.md#bak-baseline) work.
 
 ## Python environment requirement
 

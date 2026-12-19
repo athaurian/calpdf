@@ -59,11 +59,7 @@ actual text.
 
 ## Errors
 
-| Code          | Condition                                               |
-| :------------ | :------------------------------------------------------ |
-| `CALPDF-E001` | Input file missing                                      |
-| `CALPDF-E003` | Unreadable or zero-page PDF                             |
-| `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt` |
+Codes are defined in [Errors](../reference/errors.md).
 
 Malformed structure trees are not errors. The command keeps the entries it can
 read and reports the rest in `warnings`.

@@ -1,6 +1,6 @@
 # Backup behavior
 
-[In-place commands](../glossary.md#in-place-command) share a single `book.pdf.bak` backup file alongside `book.pdf`. The glossary lists which commands count as in-place. Passing `-o` with a different path writes to a new file and never creates or reads a `.bak` file. An `-o` path equal to the input is treated as in-place.
+[In-place commands](glossary.md#in-place-command) share a single `book.pdf.bak` backup file alongside `book.pdf`, and the glossary lists which commands count as in-place. Passing `-o` with a different path writes to a new file and never creates or reads a `.bak` file, while an `-o` path equal to the input is treated as in-place.
 
 ## The `.bak` recovery copy
 
@@ -22,7 +22,7 @@ flowchart TD
 
 Every in-place command reads the current `book.pdf` by default, so chained edits build on each other. Running `fill-form --in-place`, then `apply-toc`, then `optimize` keeps the filled form and the new bookmarks.
 
-These commands accept `--from-backup` to read [`book.pdf.bak`](../glossary.md#bak-baseline) instead:
+These commands accept `--from-backup` to read [`book.pdf.bak`](glossary.md#bak-baseline) instead:
 
 - `replace-cover` and `set-cover`
 - `optimize`
@@ -40,7 +40,7 @@ To chain operations (`set-cover`, then `apply-toc`, then `optimize`), run them i
 
 ## Overwrite protection
 
-A command that writes to an explicit output path rejects an existing file unless `--overwrite` is passed. The error names the path and the flag. In-place writes are not affected. They update the PDF and keep the `.bak` recovery copy. `split-pages` applies the same rule to an existing output directory.
+A command that writes to an explicit output path rejects an existing file unless `--overwrite` is passed, and the error names the path and the flag. In-place writes are not affected, since they update the PDF and keep the `.bak` recovery copy. `split-pages` applies the same rule to an existing output directory.
 
 ## Write locks
 

@@ -1,4 +1,6 @@
-# Development
+# Contributing
+
+This page covers the development workflow, benchmarks, and evaluation harness for people working on calpdf itself. It is not part of the user documentation site.
 
 ## Requirements and setup
 
@@ -30,7 +32,7 @@ uv sync --dev
 
 ## Benchmarks
 
-The evaluation harness scores ToC extraction against human-made answer keys and link detection against the links arXiv authors wrote themselves. The book audit reports precision only. Higher is better. Precision takes priority, because a wrong entry is worse than a missing one.
+The evaluation harness scores ToC extraction against human-made answer keys and link detection against the links arXiv authors wrote themselves, while the book audit reports precision only. Higher is better, and precision takes priority because a wrong entry is worse than a missing one.
 
 <!-- benchmarks:start -->
 <div class="benchmark-figure">

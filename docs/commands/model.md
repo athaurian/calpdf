@@ -10,7 +10,7 @@ calpdf model book.pdf --include-raw --out model.json
 calpdf model book.pdf --view text --max-chars 2000
 ```
 
-Blocks are stored in reading order, and the array index is the order. A block id is page-scoped and never reused. Page text is derived. It is every block's text joined in order, skipping headers and footers. Captions and formulas stay in place, and a formula block always carries its transcription in `text`.
+Blocks are stored in reading order, and the array index is the order, while a block id is page-scoped and never reused. Page text is derived from every block's text joined in order, skipping headers and footers, and captions and formulas stay in place, with a formula block always carrying its transcription in `text`.
 
 ## Raw primitives
 

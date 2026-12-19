@@ -1,11 +1,11 @@
-# `form-fields` and `fill-form`
+# Forms
 
-Read and fill the AcroForm fields of a PDF. `form-fields` lists every field
-with its type, value, and page, plus any options and child widgets. `fill-form`
-applies a JSON object of values and writes a new PDF or replaces the input in
-place.
+Two commands read and fill the [AcroForm](../reference/glossary.md#acroform) fields of a PDF. `form-fields` lists
+every field with its type, value, and page, plus any options and child widgets.
+`fill-form` applies a JSON object of values and writes a new PDF or replaces the
+input in place.
 
-XFA forms are not supported. `form-fields` reports them, and `fill-form`
+[XFA](../reference/glossary.md#xfa) forms are not supported. `form-fields` reports them, and `fill-form`
 refuses them.
 
 ```bash
@@ -57,15 +57,15 @@ states, and `options` lists every state including `/Off`.
 | `-o`, `--output PATH`         | None     | Write the filled PDF to this path                 |
 | `--overwrite`                 | Off      | Replace an existing output file.                  |
 | `--decrypt-in-place`          | off      | Write in place to an encrypted PDF                |
-| `--invalidate-signatures`     | off      | Fill a signed PDF, invalidating its signatures     |
+| `--invalidate-signatures`     | off      | Fill a signed PDF, invalidating its signatures    |
 | `--in-place`                  | off      | Replace the input file and keep a `.bak` backup   |
 | `--flatten`                   | off      | Stamp appearances and remove the form             |
 | `--password-file PATH`        | None     | File containing the password for an encrypted PDF |
 | `-f`, `--format [json\|text]` | `json`   | Output format                                     |
 
-Pass either `--output` or `--in-place`, not both. An `--output` that names the
-input file is treated as an in-place write. An existing output file is refused
-unless `--overwrite` is passed or the path is the input file.
+Pass either `--output` or `--in-place`, not both, and an `--output` that names
+the input file is treated as an in-place write. An existing output file is
+refused unless `--overwrite` is passed or the path is the input file.
 
 An encrypted input is decrypted on read. Writing to `--output` is allowed and
 produces an unencrypted copy. An in-place write would replace the encrypted PDF
@@ -99,9 +99,9 @@ fields first.
 
 ## Encryption
 
-Both commands accept `--password-file`. The file contains the password, with
+Both commands accept `--password-file`, a file that contains the password with
 an optional trailing newline. No option takes a literal password on the
-command line. `fill-form` writes the filled output without encryption and
+command line, and `fill-form` writes the filled output without encryption and
 reports that in `warnings`.
 
 ## Output

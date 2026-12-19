@@ -1,6 +1,6 @@
 [project]
 site_name = "calpdf"
-site_description = "A simple PDF toolkit to run alongside Calibre."
+site_description = "A command-line PDF toolkit for inspecting, sanitizing, and repairing PDFs."
 site_url = "https://athaurian.github.io/calpdf/"
 repo_url = "https://github.com/athaurian/calpdf"
 repo_name = "athaurian/calpdf"
@@ -25,42 +25,57 @@ extra_javascript = [
 
 nav = [
   { "Home" = "index.md" },
-  { "Installation" = "installation.md" },
-  { "Calibre plugin" = "calibre.md" },
-  { "Global options" = "global-options.md" },
+  { "Guides" = [
+      { "Installation" = "installation.md" },
+      { "Calibre plugin" = "calibre.md" },
+    ] },
   { "Commands" = [
-      { "replace-cover" = "commands/replace-cover.md" },
-      { "dl-cover" = "commands/dl-cover.md" },
-      { "extract-cover" = "commands/extract-cover.md" },
-      { "optimize" = "commands/optimize.md" },
-      { "info" = "commands/info.md" },
-      { "export-toc" = "commands/export-toc.md" },
-      { "apply-toc" = "commands/apply-toc.md" },
-      { "audit-toc" = "commands/audit-toc.md" },
-      { "enrich-toc" = "commands/enrich-toc.md" },
-      { "link-refs" = "commands/link-refs.md" },
-      { "ocr" = "commands/ocr.md" },
-      { "math-ocr" = "commands/math-ocr.md" },
-      { "search" = "commands/search.md" },
-      { "layout" = "commands/layout.md" },
-      { "cascade" = "commands/cascade.md" },
-      { "Corrections" = "commands/corrections.md" },
-      { "model" = "commands/model.md" },
-      { "library" = "commands/library.md" },
-      { "structure" = "commands/structure.md" },
-      { "annotations" = "commands/annotations.md" },
-      { "Page operations" = "commands/pages.md" },
+      { "Inspect" = [
+          { "info" = "commands/info.md" },
+          { "layout" = "commands/layout.md" },
+          { "search" = "commands/search.md" },
+          { "annotations" = "commands/annotations.md" },
+          { "images" = "commands/images.md" },
+          { "capabilities" = "commands/capabilities.md" },
+        ] },
+      { "Bookmarks and links" = [
+          { "export-toc" = "commands/export-toc.md" },
+          { "apply-toc" = "commands/apply-toc.md" },
+          { "enrich-toc" = "commands/enrich-toc.md" },
+          { "audit-toc" = "commands/audit-toc.md" },
+          { "link-refs" = "commands/link-refs.md" },
+        ] },
+      { "Covers" = [
+          { "replace-cover" = "commands/replace-cover.md" },
+          { "extract-cover" = "commands/extract-cover.md" },
+          { "dl-cover" = "commands/dl-cover.md" },
+        ] },
+      { "Pages and files" = [
+          { "Page commands" = "commands/pages.md" },
+          { "optimize" = "commands/optimize.md" },
+          { "restore" = "commands/restore.md" },
+        ] },
+      { "OCR and models" = [
+          { "ocr" = "commands/ocr.md" },
+          { "math-ocr" = "commands/math-ocr.md" },
+          { "model" = "commands/model.md" },
+        ] },
+      { "Corrections and structure" = [
+          { "Corrections" = "commands/corrections.md" },
+          { "cascade" = "commands/cascade.md" },
+          { "structure" = "commands/structure.md" },
+        ] },
       { "Forms" = "commands/forms.md" },
-      { "restore" = "commands/restore.md" },
+      { "Library" = "commands/library.md" },
     ] },
   { "Reference" = [
-      { "The ToC JSON format" = "reference/toc-json-format.md" },
+      { "Global options" = "reference/global-options.md" },
       { "Backup behavior" = "reference/backup-behavior.md" },
+      { "Errors" = "reference/errors.md" },
       { "JSON contracts" = "reference/json-contracts.md" },
-      { "Capabilities" = "commands/capabilities.md" },
+      { "The ToC JSON format" = "reference/toc-json-format.md" },
+      { "Glossary" = "reference/glossary.md" },
     ] },
-  { "Glossary" = "glossary.md" },
-  { "Development" = "development.md" },
 ]
 
 [project.theme]

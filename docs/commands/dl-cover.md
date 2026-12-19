@@ -1,6 +1,6 @@
 # `dl-cover`
 
-Downloads a book cover by Amazon [ASIN](../glossary.md#asin) (`B08X92NRKV`), [ISBN](../glossary.md#isbn)-10/13 (`9780387967875`), or [Open Library ID](../glossary.md#open-library-id) (`OL123W`).
+Downloads a book cover by Amazon [ASIN](../reference/glossary.md#asin) (`B08X92NRKV`), [ISBN](../reference/glossary.md#isbn)-10/13 (`9780387967875`), or [Open Library ID](../reference/glossary.md#open-library-id) (`OL123W`).
 
 To download a cover and apply it to a PDF in one step, use [`set-cover`](replace-cover.md#download-and-apply-in-one-step).
 

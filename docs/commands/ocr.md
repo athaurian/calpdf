@@ -1,9 +1,9 @@
 # `ocr`
 
-Runs [OCR](../glossary.md#ocr) on a PDF with `ocrmypdf` and reports the text of
+Runs [OCR](../reference/glossary.md#ocr) on a PDF with `ocrmypdf` and reports the text of
 every page. The default is text-only mode, which never modifies the input. Use
 `--pdf-output` or `--in-place` to write a PDF with an embedded
-[text layer](../glossary.md#text-layer). With `--bbox`, one region of one page
+[text layer](../reference/glossary.md#text-layer). With `--bbox`, one region of one page
 is rendered with `pdftoppm` and recognized with Tesseract instead. With
 `--layout-aware`, each page is segmented into columns, blocks and tables, and
 every region is OCRed in reading order.
@@ -42,7 +42,7 @@ calpdf ocr scanned-book.pdf --in-place
 | Tool        | Purpose                                                                                |
 | :---------- | :------------------------------------------------------------------------------------- |
 | `ocrmypdf`  | Text-layer creation, page preprocessing and OCR orchestration                          |
-| `tesseract` | Recognition engine, with the [language data](../glossary.md#language-data) you request |
+| `tesseract` | Recognition engine, with the [language data](../reference/glossary.md#language-data) you request |
 | `pdftotext` | Per-page text extraction from the input and the OCRed PDF                              |
 | `gs`        | Optional. Ghostscript is used for rasterization when available                         |
 | `unpaper`   | Optional. Required by `--clean`                                                        |
@@ -83,14 +83,14 @@ after rotation. `--pages` must select exactly one page, so `--bbox` without
 
 The region is rendered with `pdftoppm` at `--dpi` and passed to Tesseract with
 `--lang`, `--psm`, and `--oem`, the same options used for `--ocr-images`. A bbox
-that extends past the page is clamped with a warning. A bbox that does not
+that extends past the page is clamped with a warning, while one that does not
 intersect the page is rejected with `CALPDF-E002`.
 
-Region mode is text-only. It refuses `--pdf-output` and `--in-place` with
-`CALPDF-E002`. It bypasses the `ocrmypdf` pipeline. The OCR mode and the page
-preprocessing flags have no effect. The report keeps the normal per-page
-shape, with the region text on the selected page and the requested bbox
-echoed as `bbox`.
+Region mode is text-only, so it refuses `--pdf-output` and `--in-place` with
+`CALPDF-E002` and bypasses the `ocrmypdf` pipeline. The OCR mode and the page
+preprocessing flags have no effect, because that pipeline never runs. The
+report still keeps the normal per-page shape, with the region text on the
+selected page and the requested bbox echoed as `bbox`.
 
 ## Layout-aware OCR
 
@@ -105,11 +105,14 @@ interleaved.
 
 A vertical cut separates columns and a horizontal cut separates stacked bands.
 The algorithm cuts at the widest gap, and a vertical cut takes precedence on
-ties so a column gutter is preferred. Table rows join their cells with a pipe surrounded by spaces.
-Single-line blocks use page segmentation mode 7 and multi-line blocks use mode 6. `--psm` sets the mode for the first full-page pass, and both `--psm` and
-`--oem` apply to every Tesseract call.
+ties so a column gutter is preferred.
 
-Layout-aware OCR is text-only. It refuses `--pdf-output`, `--in-place`,
+Table rows join their cells with a pipe surrounded by spaces, and single-line
+blocks use page segmentation mode 7 while multi-line blocks use mode 6. `--psm`
+sets the mode for the first full-page pass, and both `--psm` and `--oem` apply
+to every Tesseract call.
+
+Layout-aware OCR is text-only and refuses `--pdf-output`, `--in-place`,
 `--bbox`, and `--ocr-images` with `CALPDF-E002`. Table detection reads the
 vector lines in the PDF, so a scanned page that is one large image has no
 detected tables and segmentation uses its text lines alone.
@@ -217,6 +220,8 @@ signature. Pass `--invalidate-signatures` to proceed anyway.
 
 ## Errors
 
+Codes are defined in [Errors](../reference/errors.md).
+
 | Code          | Condition                                                                                           |
 | :------------ | :-------------------------------------------------------------------------------------------------- |
 | `CALPDF-E001` | Input file missing                                                                                  |
@@ -230,7 +235,7 @@ signature. Pass `--invalidate-signatures` to proceed anyway.
 
 ## Related
 
-The report feeds ToC work. [`audit-toc`](audit-toc.md) ranks bookmark coverage,
+The report feeds ToC work: [`audit-toc`](audit-toc.md) ranks bookmark coverage,
 and the recognized text can validate entries exported with
 [`export-toc`](export-toc.md). [`link-refs`](link-refs.md) reads the text layer
 written by `--pdf-output` or `--in-place`.

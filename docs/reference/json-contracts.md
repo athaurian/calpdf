@@ -1,8 +1,10 @@
 # JSON contracts
 
-calpdf writes machine-readable output for front ends such as the pdf-tools OpenCode plugin, so that output is a contract. Command object payloads carry `schema_version`. The handshake and error envelope report the contract version (`2`). Each command data document reports its document schema version (`1`). The exceptions are the ToC interchange commands, which emit a bare JSON array (`export-toc` and `enrich-toc`, see [ToC JSON format](toc-json-format.md)). The `cascade --dry-run` plan object carries `schema_version: 1` under the cascade spec. Field additions keep existing keys so an older reader can ignore unknown ones.
+calpdf writes machine-readable output for front ends such as the pdf-tools OpenCode plugin, so that output is a contract.
 
-Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERRORS=1` is active, calpdf errors (exit code 1) write one JSON object to stderr, described under [Error envelope](#error-envelope). Typer usage errors (exit code 2) emit a `CALPDF-E002` envelope in the same mode. Default `--format` varies by command: `info`, `audit-toc`, `apply-toc`, and the page operations default to `text`, while `capabilities`, `ocr`, `search`, `structure`, `annotations`, `link-refs`, `export-toc`, `enrich-toc`, `form-fields`, `fill-form`, `layout`, `model`, `cascade`, and `math-ocr` default to `json`. The `patch` and `review` commands default to a text table.
+Command object payloads carry `schema_version`. The handshake and the error envelope report the contract version (`2`), while each command data document reports its document schema version (`1`). The exceptions are the ToC interchange commands, which emit a bare JSON array (`export-toc` and `enrich-toc`, see [ToC JSON format](toc-json-format.md)). The `cascade --dry-run` plan object also carries `schema_version: 1` under the cascade spec. Field additions keep existing keys so an older reader can ignore unknown ones.
+
+Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERRORS=1` is active, calpdf errors (exit code 1) write one JSON object to stderr, documented in [Errors](errors.md). Typer usage errors (exit code 2) emit a `CALPDF-E002` envelope in the same mode. Default `--format` varies by command: `info`, `audit-toc`, `apply-toc`, and the page operations default to `text`, while `capabilities`, `ocr`, `search`, `structure`, `annotations`, `link-refs`, `export-toc`, `enrich-toc`, `form-fields`, `fill-form`, `layout`, `model`, `cascade`, and `math-ocr` default to `json`. The `patch` and `review` commands default to a text table.
 
 ## Capabilities
 
@@ -82,7 +84,7 @@ Successful JSON is written to stdout. When `--json-errors` or `CALPDF_JSON_ERROR
 
 ### `features`
 
-A feature is `true` only when every command it requires is available. A front end can then degrade instead of invoking a missing command. Each bullet below names one key.
+A feature is `true` only when every command it requires is available, so a front end can degrade instead of invoking a missing command. Each bullet below names one key.
 
 - **`ocr`** and **`ocr_text_layer`** cover OCR and writing a text layer into a PDF.
 - **`search`** covers page text search.
@@ -101,50 +103,13 @@ The object reports one version per external tool. A value is `null` when the too
 
 ### Stability
 
-The command list and feature flags grow as commands land, so a front end must read them instead of assuming a fixed set. The list contains top-level commands only. The `library` group and its subcommands are absent from it.
+The command list and feature flags grow as commands land, so a front end must read them instead of assuming a fixed set. The list contains top-level commands only, which means the `library` group and its subcommands are absent from it.
 
-## Error envelope
+## Errors
 
-On failure, `--json-errors` (or the `CALPDF_JSON_ERRORS` environment variable set to `1`) writes one JSON object to stderr. The environment variable works without the CLI flag.
-
-```json
-{
-  "schema_version": 2,
-  "error": {
-    "code": "CALPDF-E006",
-    "message": "'qpdf' exited with status 8: damaged xref",
-    "detail": { "exit_code": 8 }
-  }
-}
-```
-
-| Field            | Type    | Meaning                                  |
-| :--------------- | :------ | :--------------------------------------- |
-| `schema_version` | integer | Envelope version. `2` for this contract. |
-| `error.code`     | string  | Stable code from the table below.        |
-| `error.message`  | string  | Short human-readable description.        |
-| `error.detail`   | object  | Context. May be empty.                   |
-
-`error.detail` carries context such as the file path, the tool name, and the tool exit code. A timeout adds `timed_out`. A refused overwrite is a `CALPDF-E007` with `detail.path` set to the existing file, `detail.overwrite` set to `false`, and `detail.reason` set to `exists`. Treat unknown keys as additional context.
-
-### `detail.reason`
-
-Overloaded codes carry a `detail.reason` string so a front end can branch without parsing the message.
-
-| Code          | `reason` values                                                      |
-| :------------ | :------------------------------------------------------------------- |
-| `CALPDF-E001` | `source_unreadable`                                                  |
-| `CALPDF-E002` | `page_range`, `usage`                                                |
-| `CALPDF-E003` | `source_unsupported_mime`, `invalid_pdf`, `page_unreadable`            |
-| `CALPDF-E004` | `password_required`, `wrong_password`, `encryption_would_be_removed` |
-| `CALPDF-E006` | `tool_failed`, `missing_language`                                    |
-| `CALPDF-E007` | `exists`, `signed`, `concurrent_modification`, `io_error`            |
-| `CALPDF-E008` | `model_invalid`, `cascade_stage_failed`, `cascade_budget_exhausted`, `cascade_model_unavailable`, `cascade_ocr_unavailable`, `cascade_cache_corrupt`, `cascade_ledger_locked`, `cascade_plan_empty`, `patch_invalid`, `patch_stale_operation`, `patch_target_missing`, `patch_operation_invalid`, `patch_order_invalid`, `patch_chain_corrupt`, `model_base_mismatch`, `model_state_invalid`, `model_version_unsupported` |
-| `CALPDF-E009` | `timeout`                                                            |
-
-Domain codes from `document-model.md`, `extraction-cascade.md`, and `correction-workflow.md` map through this table. The wire code stays the `E00x` code. The condition travels in `detail.reason`.
-
-A missing value means the reason was not classified, so treat `reason` as optional.
+Error codes and the error envelope are documented in [Errors](errors.md). This
+section records how the domain codes from the internal specifications map to the
+wire contract.
 
 ### Domain code mapping
 
@@ -154,79 +119,45 @@ code does not emit that reason yet. The source-unreadable condition uses the
 single shared wire code `CALPDF-E001` with reason `source_unreadable` for
 both the model and cascade domain codes.
 
-| Domain code | Wire code | `detail.reason` |
-| :---------- | :-------- | :-------------- |
-| `MODEL_SOURCE_UNREADABLE` | `CALPDF-E001` | `source_unreadable` |
-| `CASCADE_SOURCE_UNREADABLE` | `CALPDF-E001` | `source_unreadable` |
-| `MODEL_PAGE_RANGE` | `CALPDF-E002` | `page_range` |
-| `MODEL_SOURCE_UNSUPPORTED_MIME` | `CALPDF-E003` | `source_unsupported_mime` |
-| `CASCADE_PAGE_UNREADABLE` | `CALPDF-E003` | `page_unreadable` |
-| `MODEL_INVALID` | `CALPDF-E008` | `model_invalid` |
-| `MODEL_VERSION_UNSUPPORTED` | `CALPDF-E008` | `model_version_unsupported` |
-| `MODEL_BASE_MISMATCH` | `CALPDF-E008` | `model_base_mismatch` |
-| `MODEL_STATE_INVALID` | `CALPDF-E008` | `model_state_invalid` |
-| `CASCADE_STAGE_FAILED` | `CALPDF-E008` | `cascade_stage_failed` |
-| `CASCADE_BUDGET_EXHAUSTED` | `CALPDF-E008` | `cascade_budget_exhausted` |
-| `CASCADE_MODEL_UNAVAILABLE` | `CALPDF-E008` | `cascade_model_unavailable` |
-| `CASCADE_OCR_UNAVAILABLE` | `CALPDF-E008` | `cascade_ocr_unavailable` |
-| `CASCADE_CACHE_CORRUPT` | `CALPDF-E008` | `cascade_cache_corrupt` |
-| `CASCADE_LEDGER_LOCKED` | `CALPDF-E008` | `cascade_ledger_locked` |
-| `CASCADE_PLAN_EMPTY` | `CALPDF-E008` | `cascade_plan_empty` |
-| `PATCH_INVALID` | `CALPDF-E008` | `patch_invalid` |
-| `PATCH_STALE_OPERATION` | `CALPDF-E008` | `patch_stale_operation` |
-| `PATCH_TARGET_MISSING` | `CALPDF-E008` | `patch_target_missing` |
-| `PATCH_OPERATION_INVALID` | `CALPDF-E008` | `patch_operation_invalid` |
-| `PATCH_ORDER_INVALID` | `CALPDF-E008` | `patch_order_invalid` |
-| `PATCH_CHAIN_CORRUPT` | `CALPDF-E008` | `patch_chain_corrupt` |
-| `CASCADE_LEDGER_CORRUPT` | warning only | `cascade_ledger_corrupt` |
-| `CASCADE_RESUME_INCOMPLETE` | warning only | `cascade_resume_incomplete` |
+| Domain code                     | Wire code     | `detail.reason`             |
+| :------------------------------ | :------------ | :-------------------------- |
+| `MODEL_SOURCE_UNREADABLE`       | `CALPDF-E001` | `source_unreadable`         |
+| `CASCADE_SOURCE_UNREADABLE`     | `CALPDF-E001` | `source_unreadable`         |
+| `MODEL_PAGE_RANGE`              | `CALPDF-E002` | `page_range`                |
+| `MODEL_SOURCE_UNSUPPORTED_MIME` | `CALPDF-E003` | `source_unsupported_mime`   |
+| `CASCADE_PAGE_UNREADABLE`       | `CALPDF-E003` | `page_unreadable`           |
+| `MODEL_INVALID`                 | `CALPDF-E008` | `model_invalid`             |
+| `MODEL_VERSION_UNSUPPORTED`     | `CALPDF-E008` | `model_version_unsupported` |
+| `MODEL_BASE_MISMATCH`           | `CALPDF-E008` | `model_base_mismatch`       |
+| `MODEL_STATE_INVALID`           | `CALPDF-E008` | `model_state_invalid`       |
+| `CASCADE_STAGE_FAILED`          | `CALPDF-E008` | `cascade_stage_failed`      |
+| `CASCADE_BUDGET_EXHAUSTED`      | `CALPDF-E008` | `cascade_budget_exhausted`  |
+| `CASCADE_MODEL_UNAVAILABLE`     | `CALPDF-E008` | `cascade_model_unavailable` |
+| `CASCADE_OCR_UNAVAILABLE`       | `CALPDF-E008` | `cascade_ocr_unavailable`   |
+| `CASCADE_CACHE_CORRUPT`         | `CALPDF-E008` | `cascade_cache_corrupt`     |
+| `CASCADE_LEDGER_LOCKED`         | `CALPDF-E008` | `cascade_ledger_locked`     |
+| `CASCADE_PLAN_EMPTY`            | `CALPDF-E008` | `cascade_plan_empty`        |
+| `PATCH_INVALID`                 | `CALPDF-E008` | `patch_invalid`             |
+| `PATCH_STALE_OPERATION`         | `CALPDF-E008` | `patch_stale_operation`     |
+| `PATCH_TARGET_MISSING`          | `CALPDF-E008` | `patch_target_missing`      |
+| `PATCH_OPERATION_INVALID`       | `CALPDF-E008` | `patch_operation_invalid`   |
+| `PATCH_ORDER_INVALID`           | `CALPDF-E008` | `patch_order_invalid`       |
+| `PATCH_CHAIN_CORRUPT`           | `CALPDF-E008` | `patch_chain_corrupt`       |
+| `CASCADE_LEDGER_CORRUPT`        | warning only  | `cascade_ledger_corrupt`    |
+| `CASCADE_RESUME_INCOMPLETE`     | warning only  | `cascade_resume_incomplete` |
 
-The last two rows are document warning codes. They never appear as wire
+The last two rows are document warning codes. They are never written as wire
 error codes.
-
-### Code table
-
-| Code          | Meaning                             |
-| :------------ | :---------------------------------- |
-| `CALPDF-E000` | Unclassified failure                |
-| `CALPDF-E001` | Input not found or not a file       |
-| `CALPDF-E002` | Invalid argument or page range      |
-| `CALPDF-E003` | Invalid or unreadable PDF           |
-| `CALPDF-E004` | Encrypted PDF: password required, wrong password, or encryption would be removed |
-| `CALPDF-E005` | External tool missing               |
-| `CALPDF-E006` | External tool failed                |
-| `CALPDF-E007` | Write refused or write failed       |
-| `CALPDF-E008` | Validation error (ToC, form values) |
-| `CALPDF-E009` | Timeout or cancellation             |
-
-Exit codes are `0` for success, `1` for a calpdf error, and `2` for a Typer usage error. With `--json-errors` or `CALPDF_JSON_ERRORS=1`, both calpdf errors and usage errors write an envelope, and a usage error keeps exit code `2` and uses `CALPDF-E002`. Without that mode, Typer reports usage errors as plain text.
 
 ## Command payloads
 
 The sections below record the shape the commands documented here print today. Planned fields are marked and do not exist yet.
 
-The following registered commands have no payload section yet. Their payloads are planned, not contracts:
-
-| Command | Payload status |
-| :------ | :------------- |
-| `cascade` | planned |
-| `dl-cover` | planned |
-| `extract-cover` | planned |
-| `layout` | planned |
-| `math-ocr` | planned |
-| `model` | planned |
-| `optimize` | planned |
-| `patch` | planned |
-| `replace-cover` | planned |
-| `restore` | planned |
-| `review` | planned |
-| `set-cover` | planned |
-
 ### Field naming
 
 The v1 payloads use different keys for the same idea. Do not rename them, because that breaks existing consumers. New commands and v2 use `file` for the input path and `output` for a written PDF.
 
-Input paths are `file` in most payloads and `input` in the page operations. Written PDFs are `output` in most payloads and `output_file` in `link-refs`, where it is omitted instead of `null` on a dry run. `ocr` carries both `lang` and `language`, and `language` is the contract name. These legacy key differences stay in schema version 1. Renaming any of them is a versioned change.
+Input paths are `file` in most payloads and `input` in the page operations, while written PDFs are `output` in most payloads and `output_file` in `link-refs`, where it is omitted instead of `null` on a dry run. The `ocr` command carries both `lang` and `language`, and `language` is the contract name. These legacy key differences stay in schema version 1, and renaming any of them is a versioned change.
 
 ### `warnings` element type
 
@@ -236,14 +167,14 @@ The element type of `warnings` depends on the payload family. Every schema versi
 
 Box-like fields do not all share one frame. The binding per field is:
 
-| Field | Shape | Units and origin |
-| :---- | :---- | :--------------- |
-| Model `Box`, `bbox`, and `rect` in model and cascade documents | `[x0, y0, x1, y1]` | PDF points. Origin at the top-left of the visible page box in displayed orientation. Y increases downward. |
-| `link-refs` `links[].rect` | `[x0, y0, x1, y1]` | PDF points in unrotated PDF user space. Origin at the bottom-left. Y increases upward. This is the legacy annotation space, not a model `Box`. |
-| `annotations` `rect` | `[x0, y0, x1, y1]` or `null` | The raw `/Rect` values in PDF points, bottom-left origin, y upward. |
-| `ocr` `bbox` (region mode only) | `[x, y, width, height]` | PDF points. Origin at the top-left of the page. |
-| `crop-pages` `box` in the page operations payload | `[x0, y0, x1, y1]` | The requested crop box in PDF points, bottom-left CropBox coordinates, before clamping to the MediaBox. |
-| `info` `pages_detail[].width` and `height` | numbers | PDF points in displayed orientation, after rotation. |
+| Field                                                          | Shape                        | Units and origin                                                                                                                               |
+| :------------------------------------------------------------- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model `Box`, `bbox`, and `rect` in model and cascade documents | `[x0, y0, x1, y1]`           | PDF points. Origin at the top-left of the visible page box in displayed orientation. Y increases downward.                                     |
+| `link-refs` `links[].rect`                                     | `[x0, y0, x1, y1]`           | PDF points in unrotated PDF user space. Origin at the bottom-left. Y increases upward. This is the legacy annotation space, not a model `Box`. |
+| `annotations` `rect`                                           | `[x0, y0, x1, y1]` or `null` | The raw `/Rect` values in PDF points, bottom-left origin, y upward.                                                                            |
+| `ocr` `bbox` (region mode only)                                | `[x, y, width, height]`      | PDF points. Origin at the top-left of the page.                                                                                                |
+| `crop-pages` `box` in the page operations payload              | `[x0, y0, x1, y1]`           | The requested crop box in PDF points, bottom-left CropBox coordinates, before clamping to the MediaBox.                                        |
+| `info` `pages_detail[].width` and `height`                     | numbers                      | PDF points in displayed orientation, after rotation.                                                                                           |
 
 A consumer that feeds a legacy `rect` into the document model must convert
 between the bottom-left and top-left frames at its own boundary. The model
@@ -431,7 +362,7 @@ One report object on stdout with `--format json` (the default). `--format text` 
 - **`links[].printed_page_end`** is present on page-range links. **`links[].anchor`** is present on page and caption links. Its value is the printed page token or the caption line.
 - **`stats.dropped_by_reason`** counts every dropped reference by reason.
 
-**Truncation.** The report carries `truncated: true` when references were dropped at `--max-links`. Dropped counts stay in `stats.dropped_by_reason` under `max-links`. **Planned.** A `compact` mode that omits `links` while keeping the counts.
+**Truncation.** The report carries `truncated: true` when references were dropped at `--max-links`. Dropped counts stay in `stats.dropped_by_reason` under `max-links`.
 
 ### `ocr`
 
@@ -470,19 +401,19 @@ One object with the per-page OCR result.
 - **Region mode** (`--bbox`) sets `mode` to `region` and `backend` to `tesseract`, echoes the requested rectangle as `bbox`, and keeps one `page_text` record per page with only the selected page carrying the region text.
 - **Layout-aware mode** (`--layout-aware`) sets `backend` to `tesseract`, keeps the requested `mode`, and adds `layout_aware: true` with the `psm` and `oem` engine options echoed.
 
-| Field             | Meaning                                                                             |
-| :---------------- | :---------------------------------------------------------------------------------- |
-| `schema_version`  | Document schema version, `1`                                                        |
-| `backend`         | `ocrmypdf`, or `tesseract` in region and layout-aware modes                         |
-| `backend_version` | Version of the backend that ran                                                     |
-| `mode`            | OCR mode: `skip`, `redo`, `force`, or `region` in region mode                       |
-| `dpi`             | Rasterization resolution                                                            |
-| `output`          | Written PDF path (from `--pdf-output` or `--in-place`), or `null` in text-only mode |
-| `in_place`        | Whether the PDF was replaced in place                                               |
-| `backup`          | Backup path for an in-place write, or `null`                                        |
+| Field             | Meaning                                                                                                              |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `schema_version`  | Document schema version, `1`                                                                                         |
+| `backend`         | `ocrmypdf`, or `tesseract` in region and layout-aware modes                                                          |
+| `backend_version` | Version of the backend that ran                                                                                      |
+| `mode`            | OCR mode: `skip`, `redo`, `force`, or `region` in region mode                                                        |
+| `dpi`             | Rasterization resolution                                                                                             |
+| `output`          | Written PDF path (from `--pdf-output` or `--in-place`), or `null` in text-only mode                                  |
+| `in_place`        | Whether the PDF was replaced in place                                                                                |
+| `backup`          | Backup path for an in-place write, or `null`                                                                         |
 | `rotated_pages`   | Count of OCR-processed pages whose output rotation differs from the input, `0` unless `--rotate-pages` was requested |
-| `warnings`        | Array of strings with non-fatal messages                                            |
-| `bbox`            | Requested region `[x, y, width, height]`, only in region mode                       |
+| `warnings`        | Array of strings with non-fatal messages                                                                             |
+| `bbox`            | Requested region `[x, y, width, height]`, only in region mode                                                        |
 
 ### `search`
 
@@ -607,20 +538,20 @@ Each page operation command prints one object with `--format json`.
 - **`rotate-pages`** adds `degrees`, and `crop-pages` adds `box`.
 - **In-place runs** add `in_place` and `backup`.
 
-| Field | Type | Meaning |
-| :---- | :--- | :------ |
-| `schema_version` | integer | Document schema version, `1`. |
-| `command` | string | The page operation that ran. |
-| `input` | string or array of strings | Input path, or the input list for `merge-pages`. |
-| `output` | string | Written PDF path, or the output directory for `split-pages`. |
-| `pages` | integer | Number of pages written. |
-| `page_numbers` | array of integers | Selected or modified pages, when the command reports them. |
-| `warnings` | array of strings | Non-fatal messages. |
-| `outputs` | array of objects | `split-pages` only. Each entry has `file` and `pages`. |
-| `degrees` | integer | `rotate-pages` only. The rotation added, one of `90`, `180`, or `270`. |
-| `box` | array of four numbers | `crop-pages` only. The requested `[x0, y0, x1, y1]` crop box in PDF points with a bottom-left origin, before clamping to the MediaBox. |
-| `in_place` | boolean | Present on in-place runs. |
-| `backup` | string or `null` | Backup path on in-place runs, otherwise `null` when present. |
+| Field            | Type                       | Meaning                                                                                                                                |
+| :--------------- | :------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version` | integer                    | Document schema version, `1`.                                                                                                          |
+| `command`        | string                     | The page operation that ran.                                                                                                           |
+| `input`          | string or array of strings | Input path, or the input list for `merge-pages`.                                                                                       |
+| `output`         | string                     | Written PDF path, or the output directory for `split-pages`.                                                                           |
+| `pages`          | integer                    | Number of pages written.                                                                                                               |
+| `page_numbers`   | array of integers          | Selected or modified pages, when the command reports them.                                                                             |
+| `warnings`       | array of strings           | Non-fatal messages.                                                                                                                    |
+| `outputs`        | array of objects           | `split-pages` only. Each entry has `file` and `pages`.                                                                                 |
+| `degrees`        | integer                    | `rotate-pages` only. The rotation added, one of `90`, `180`, or `270`.                                                                 |
+| `box`            | array of four numbers      | `crop-pages` only. The requested `[x0, y0, x1, y1]` crop box in PDF points with a bottom-left origin, before clamping to the MediaBox. |
+| `in_place`       | boolean                    | Present on in-place runs.                                                                                                              |
+| `backup`         | string or `null`           | Backup path on in-place runs, otherwise `null` when present.                                                                           |
 
 ### `form-fields` and `fill-form`
 
@@ -670,3 +601,26 @@ Each page operation command prints one object with `--format json`.
 - **`applied`** contains the PDF values that were written, not the JSON input.
 - **`xfa`** is `true` when the form is XFA, which `fill-form` rejects.
 - **`skipped`** lists fields that were not written, with a reason.
+
+## Planned payloads
+
+These are not contracts yet.
+
+Commands without a payload section:
+
+| Command         | Payload status |
+| :-------------- | :------------- |
+| `cascade`       | planned        |
+| `dl-cover`      | planned        |
+| `extract-cover` | planned        |
+| `layout`        | planned        |
+| `math-ocr`      | planned        |
+| `model`         | planned        |
+| `optimize`      | planned        |
+| `patch`         | planned        |
+| `replace-cover` | planned        |
+| `restore`       | planned        |
+| `review`        | planned        |
+| `set-cover`     | planned        |
+
+A planned `link-refs` `compact` mode would omit `links` while keeping the counts.

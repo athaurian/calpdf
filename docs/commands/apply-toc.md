@@ -1,6 +1,6 @@
 # `apply-toc`
 
-Replaces the entire [outline](../glossary.md#outline) (bookmark tree) of a PDF with the hierarchy defined in a ToC JSON file. [`export-toc`](export-toc.md) and [`enrich-toc`](enrich-toc.md) both write this format, and `apply-toc` ignores extra keys such as `confidence` and `evidence`.
+Replaces the entire [outline](../reference/glossary.md#outline) (bookmark tree) of a PDF with the hierarchy defined in a ToC JSON file. [`export-toc`](export-toc.md) and [`enrich-toc`](enrich-toc.md) both write this format, and `apply-toc` ignores extra keys such as `confidence` and `evidence`.
 
 ```bash
 calpdf apply-toc book.pdf toc.json
@@ -8,7 +8,7 @@ calpdf apply-toc book.pdf toc.json -o book-toc.pdf
 calpdf apply-toc book.pdf toc.json --dry-run
 ```
 
-If `-o` / `--output` is omitted, `book.pdf` is modified [in place](../glossary.md#in-place-command) (see [Backup behavior](../reference/backup-behavior.md)).
+If `-o` / `--output` is omitted, `book.pdf` is modified [in place](../reference/glossary.md#in-place-command) (see [Backup behavior](../reference/backup-behavior.md)).
 
 An empty JSON list clears the outline. Use it when a PDF carries bookmarks you want to remove entirely:
 
@@ -36,13 +36,13 @@ calpdf apply-toc book.pdf empty.json
 Before modifying the PDF, `apply-toc` validates every entry against the [ToC JSON format](../reference/toc-json-format.md):
 
 - **`title`:** Must be a non-empty string.
-- **`page_number`:** Must be an integer between `1` and the document's [physical page](../glossary.md#physical-page) count. Entries exported with `"page_number": null` are rejected until you assign a valid page number.
+- **`page_number`:** Must be an integer between `1` and the document's [physical page](../reference/glossary.md#physical-page) count. Entries exported with `"page_number": null` are rejected until you assign a valid page number.
 - **`children`:** Must be a list of nested bookmark entries.
 - **Nesting depth:** The tree may nest at most 10 levels. An entry at depth 11 is rejected.
 
 Each error names the entry path, such as `root[0].children[1].page_number`, so a large ToC is easy to repair.
 
-Replacing bookmarks only updates the outline tree. Existing custom [page labels](../glossary.md#page-label) in the PDF (such as Roman numerals `i–xii` for [front matter](../glossary.md#front-matter)) are preserved intact.
+Replacing bookmarks only updates the outline tree. Existing custom [page labels](../reference/glossary.md#page-label) in the PDF (such as Roman numerals `i–xii` for [front matter](../reference/glossary.md#front-matter)) are preserved intact.
 
 ## Demo
 

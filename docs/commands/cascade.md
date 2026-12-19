@@ -17,11 +17,11 @@ Profiling labels each page from measured signals such as text size, coverage and
 
 A page keeps every class whose rule matches, except `empty`, which is exclusive. The plan is the union of the class rules, filtered by the tier:
 
-| Tier | Allowed stages |
-| --- | --- |
-| `local` | text-layer, segment-heuristic, ocr-local |
-| `balanced` | local plus parse |
-| `cloud` | balanced plus formula-vlm and segment-model |
+| Tier       | Allowed stages                              |
+| ---------- | ------------------------------------------- |
+| `local`    | text-layer, segment-heuristic, ocr-local    |
+| `balanced` | local plus parse                            |
+| `cloud`    | balanced plus formula-vlm and segment-model |
 
 A scan page routes to `parse` when the tier allows it, and to `ocr-local` plus `segment-heuristic` otherwise. When `parse` fails or the budget runs out, the cascade falls back to local OCR and segmentation so the page keeps its blocks.
 
@@ -33,24 +33,24 @@ The ledger is JSON Lines and is appended under a lock. `--resume` skips stages t
 
 ## Caching
 
-Stage outputs are cached under a hash of the stage inputs, so a rerun costs nothing. Entries never expire. A corrupt entry is treated as a miss with a warning.
+Stage outputs are cached under a hash of the stage inputs, so a rerun costs nothing. Entries never expire, and a corrupt entry is treated as a miss with a warning.
 
 By default the work dir is under the user cache directory, keyed by the PDF hash and name. `--ledger` places the ledger and cache elsewhere.
 
 ## Options
 
-| Option | Default | Description |
-| :--- | :--- | :--- |
-| `--pages TEXT` | all | Pages to process, such as `1,4-6` or `9-` |
-| `--tier [local\|balanced\|cloud]` | `balanced` | Routing tier |
-| `--max-calls INTEGER` | unlimited | Maximum stage calls for this run |
-| `--max-usd FLOAT` | unlimited | Maximum estimated spend for this run |
-| `--dry-run` | off | Print the per-page plan and estimate, make no call |
-| `--resume` | off | Skip stages recorded as complete in the ledger |
-| `--save-intermediates` | off | Write per-stage documents to the work dir |
-| `--ledger PATH` | cache work dir | Ledger path |
-| `--out PATH` | stdout | Output path, `-` for stdout |
-| `--view [json\|text\|markdown]` | `json` | Output view |
+| Option                            | Default        | Description                                        |
+| :-------------------------------- | :------------- | :------------------------------------------------- |
+| `--pages TEXT`                    | all            | Pages to process, such as `1,4-6` or `9-`          |
+| `--tier [local\|balanced\|cloud]` | `balanced`     | Routing tier                                       |
+| `--max-calls INTEGER`             | unlimited      | Maximum stage calls for this run                   |
+| `--max-usd FLOAT`                 | unlimited      | Maximum estimated spend for this run               |
+| `--dry-run`                       | off            | Print the per-page plan and estimate, make no call |
+| `--resume`                        | off            | Skip stages recorded as complete in the ledger     |
+| `--save-intermediates`            | off            | Write per-stage documents to the work dir          |
+| `--ledger PATH`                   | cache work dir | Ledger path                                        |
+| `--out PATH`                      | stdout         | Output path, `-` for stdout                        |
+| `--view [json\|text\|markdown]`   | `json`         | Output view                                        |
 
 ## Output
 
@@ -75,4 +75,4 @@ A real run prints the extracted document in the selected view. Warnings such as 
 
 ## Known limitations
 
-Planning does not charge token or USD budgets. The budget gate runs at execution time. A planned model stage with no wired model client is skipped with `CASCADE_MODEL_UNAVAILABLE`. A provider model-list check is planned work.
+Planning does not charge token or USD budgets, so the budget gate runs at execution time. A planned model stage with no wired model client is skipped with `CASCADE_MODEL_UNAVAILABLE`, and a provider model-list check is still planned work.

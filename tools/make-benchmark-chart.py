@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the benchmark chart in docs/development.md with matplotlib.
+"""Generate the benchmark chart in CONTRIBUTING.md with matplotlib.
 
 The SVG is written inline between the `benchmarks:start` and `benchmarks:end`
 markers. Colors are emitted as CSS variables so the chart follows the site's
@@ -25,7 +25,7 @@ from matplotlib import font_manager  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-DOC = REPO / "docs" / "development.md"
+DOC = REPO / "CONTRIBUTING.md"
 FONT = REPO / "docs" / "fonts" / "geist-variable.woff2"
 
 START = "<!-- benchmarks:start -->"

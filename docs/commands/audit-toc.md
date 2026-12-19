@@ -1,6 +1,6 @@
 # `audit-toc`
 
-Ranks PDFs by how well their [bookmarks](../glossary.md#outline) cover the document, so you can sort a whole library from the sparsest ToC to the richest in one run (see [Metrics](#metrics) for the scores).
+Ranks PDFs by how well their [bookmarks](../reference/glossary.md#outline) cover the document, so you can sort a whole library from the sparsest ToC to the richest in one run (see [Metrics](#metrics) for the scores).
 
 ```bash
 calpdf audit-toc book.pdf
@@ -8,19 +8,19 @@ calpdf audit-toc ~/Calibre\ Library --min-coverage 0.1
 calpdf audit-toc ~/Calibre\ Library --format json -o audit.json
 ```
 
-Directories are searched recursively. Files below `--min-coverage` are flagged (`below_threshold` in JSON) and listed by default in text output. Use `--all` to show every file. The output ranks results by coverage, then file path.
+Directories are searched recursively, and files below `--min-coverage` are flagged (`below_threshold` in JSON) and listed by default in text output. Use `--all` to show every file, and the output ranks results by coverage, then file path.
 
 ## Metrics
 
-| Metric   | Meaning                                                                                           |
-| :------- | :------------------------------------------------------------------------------------------------ |
-| `pages`  | Total pages in the PDF                                                                            |
-| `bm`     | Bookmark entries, including nested ones                                                           |
-| `top`    | Top-level bookmark entries                                                                        |
-| `dep`    | Deepest nesting level                                                                             |
-| `uniq`   | Distinct pages targeted by at least one bookmark                                                  |
-| `cov%`   | `uniq / pages`, the share of pages a bookmark points at                                           |
-| `/100p`  | Bookmark density, entries per hundred pages                                                       |
+| Metric    | Meaning                                                                                           |
+| :-------- | :------------------------------------------------------------------------------------------------ |
+| `pages`   | Total pages in the PDF                                                                            |
+| `bm`      | Bookmark entries, including nested ones                                                           |
+| `top`     | Top-level bookmark entries                                                                        |
+| `dep`     | Deepest nesting level                                                                             |
+| `uniq`    | Distinct pages targeted by at least one bookmark                                                  |
+| `cov%`    | `uniq / pages`, the share of pages a bookmark points at                                           |
+| `/100p`   | Bookmark density, entries per hundred pages                                                       |
 | `max_gap` | Largest distance between consecutive bookmark targets, with page 1 and the last page as endpoints |
 
 ## Options

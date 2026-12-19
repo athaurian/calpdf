@@ -1,6 +1,6 @@
 # `info`
 
-Displays a PDF's page count, specification version, and file size, plus its [bookmark count](../glossary.md#outline) (total and top-level) and page dimensions.
+Displays a PDF's page count, specification version, and file size, plus its [bookmark count](../reference/glossary.md#outline) (total and top-level) and page dimensions.
 
 ```bash
 calpdf info book.pdf

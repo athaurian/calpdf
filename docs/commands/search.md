@@ -1,6 +1,6 @@
 # `search`
 
-Finds text in a PDF's [text layer](../glossary.md#text-layer) and reports each match with its page, character offsets, matched text, and a context snippet. Matches from every page are returned in page order.
+Finds text in a PDF's [text layer](../reference/glossary.md#text-layer) and reports each match with its page, character offsets, matched text, and a context snippet. Matches from every page are returned in page order.
 
 ```bash
 calpdf search book.pdf --query "chapter"
@@ -9,7 +9,7 @@ calpdf search book.pdf --query "\d+\.\d+" --regex --pages 1-20
 calpdf search book.pdf --query "Figure" --case-sensitive --max-results 50
 ```
 
-Page text is extracted with `pdftotext`, so `poppler` must be on `PATH`. A scanned page with no text layer returns nothing. Run [`ocr`](ocr.md) first to read those pages.
+Page text is extracted with `pdftotext`, which requires `poppler` on `PATH`. A scanned page with no text layer returns nothing, so run [`ocr`](ocr.md) first to read those pages.
 
 ## Matching
 

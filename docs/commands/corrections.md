@@ -26,7 +26,7 @@ A PDF argument opens or creates a correction workdir at `.calpdf/<stem>/` beside
 | `events.jsonl`  | Immutable status transitions, one per line                |
 | `chain.json`    | The current chain snapshot, rebuildable from the two logs |
 
-`chain.json` can be deleted at any time. The next command rebuilds it from `patches.jsonl` and `events.jsonl`. A truncated final log line is discarded with a warning, and any earlier unreadable line is an error.
+`chain.json` can be deleted at any time, and the next command rebuilds it from `patches.jsonl` and `events.jsonl`. A truncated final log line is discarded with a warning, and any earlier unreadable line is an error.
 
 ## Patch files
 
@@ -48,7 +48,7 @@ The operations are:
 
 ## Status
 
-A patch starts `proposed`. A human patch applies directly. A model patch must be accepted with `review --accept` before `patch --apply` will run it. Rejected patches stay in the log forever and are skipped on replay. Only the head patch can be reverted.
+A patch starts `proposed`, a human patch applies directly, and a model patch must be accepted with `review --accept` before `patch --apply` runs it. Rejected patches stay in the log forever and are skipped on replay, and only the head patch can be reverted.
 
 The document moves `extracted` to `corrected` on the first apply, `corrected` to `approved` with `review --approve`, and back with `--reopen`.
 

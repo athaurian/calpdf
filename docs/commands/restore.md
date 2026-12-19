@@ -1,6 +1,6 @@
 # `restore`
 
-Reverts an [in-place edit](../glossary.md#in-place-command) by copying the `.bak` backup over the PDF, then deleting the backup.
+Reverts an [in-place edit](../reference/glossary.md#in-place-command) by copying the `.bak` backup over the PDF, then deleting the backup.
 
 ```bash
 calpdf restore book.pdf

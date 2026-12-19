@@ -10,6 +10,7 @@
 | `ocrmypdf` and `tesseract` (plus language data)  | [`calpdf ocr`](commands/ocr.md)                                                                                                                                                                        |
 | `gs` (Ghostscript)                               | Optional, for rasterization by ocrmypdf                                                                                                                                                                |
 | `qpdf`                                           | [`calpdf optimize`](commands/optimize.md)                                                                                                                                                              |
+| Calibre (optional)                               | The [Calibre plugin](calibre.md) and [`calpdf library`](commands/library.md), which also uses `calibredb` for metadata and cover writes                                                                |
 
 ## Installation with `uv`
 

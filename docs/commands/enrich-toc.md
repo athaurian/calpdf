@@ -2,7 +2,7 @@
 
 Proposes a table of contents for a PDF from the PDF's own content. The command
 reads the printed contents pages, maps their page numbers to
-[physical pages](../glossary.md#physical-page), finds headings in the text
+[physical pages](../reference/glossary.md#physical-page), finds headings in the text
 layout, and reconciles the two into a confidence-scored ToC. The PDF is never
 modified.
 
@@ -36,7 +36,7 @@ tool is missing instead of failing obscurely.
 | `-o`, `--output PATH`         | stdout     | Write output to `PATH`. Ignored with a warning for `--format text`                                 |
 | `--overwrite`                 | Off        | Replace an existing output file.                                                                   |
 | `-f`, `--format [json\|text]` | `json`     | `json` is apply-toc compatible, `text` is a readable report                                        |
-| `--only-missing`              | off        | Keep the existing [outline](../glossary.md#outline) and add only entries it does not already cover |
+| `--only-missing`              | off        | Keep the existing [outline](../reference/glossary.md#outline) and add only entries it does not already cover |
 | `--merge-tolerance INTEGER`   | `2`        | Page slack for deciding an entry is already covered by the outline                                 |
 | `--headings-only`             | off        | Ignore the printed ToC and build the ToC from detected headings only                               |
 | `--min-confidence FLOAT`      | `0.8`      | Drop entries below this confidence (0-1)                                                           |
@@ -95,8 +95,8 @@ JSON output is a list of ToC entries in the same format as
 
 The pipeline report stats carry `stats.gate_filtered`, the count of candidate
 entries dropped by the `--min-confidence` gate in the same pass. The count is
-computed during pruning in that pass, so one run reports how many candidates
-the gate removed.
+computed during pruning in that pass, so one run reports the exact number of
+candidates the gate removed.
 
 A printed-ToC entry that the threshold would drop can still be recovered when
 its target page and verbatim title are corroborated, and its confidence is
@@ -124,57 +124,74 @@ lets repeated runs over the same books skip extraction entirely. The default loc
 ## Mechanism
 
 1. Extract the text of every page with `pdftotext -layout`.
-2. Detect the [printed ToC](../glossary.md#printed-toc) pages in the first
-   `--pages` pages. Entry-like line density and an aligned number column are
-   the main signals, and [dot leaders](../glossary.md#dot-leader) are optional.
-   Continuation pages of a multi-page ToC are appended while they still carry a
-   `Contents` header or continue the same page-number sequence. One
-   [roman-to-arabic page-number reset](../glossary.md#roman-to-arabic-reset) is
-   allowed. A continuation page that opens a body section or a non-ToC list, or
-   that reads like an index (comma separated multi-page lists or alphabetical
-   non-monotonic entries), ends the run. On the [scanned path](#scanned-books-and-ocr-text-layers), pages headed by a
-   list of illustrations, plates, figures, tables, maps, diagrams, an index or
-   errata are rejected because those lists look like a ToC to a density score.
-   The scanned path also accepts a right-margin number column by its
-   [longest increasing subsequence](../glossary.md#lis) coverage (at least 0.85
-   with four points, one roman-to-arabic reset allowed), and masks tokens
-   outside that subsequence as OCR misreads.
-3. Parse entries into title, [printed page](../glossary.md#printed-page) number,
-   and nesting level. Multi-line entries are joined, and so are entries whose
-   number is on its own line. A ToC page whose span geometry shows a vertical
-   whitespace river or two separated right-aligned number columns is first
-   split into its left and right text streams, and the left column is parsed
-   before the right. Both halves must carry titles and page numbers, so a
-   single-column page whose right half is only the number column is never
-   split. On the scanned-book path, a trailing page range such as `1-33` or
-   `iv-viii` is kept as one entry, with the range start used as the printed page
-   and the end recorded. The global hierarchy pass below refines nesting
-   levels.
-4. Map printed page numbers to physical pages. The PDF's
-   [`/PageLabels`](../glossary.md#page-label) are preferred after a sampled
-   check against margin numbers. A trivial identity map contradicted by a
-   consistent non-zero shift, or labels contradicted by at least three sampled
-   pages while none confirm, is ignored with a warning. Otherwise the offset is
-   inferred from pages whose header or footer repeats the printed number.
-   Offsets are clustered with a gap tolerance, which keeps a missing margin
-   number from splitting a long segment, and each
-   [segment](../glossary.md#offset-segment) requires at least three supporting
-   pages. Segments whose physical spans overlap must keep printed numbers
-   increasing, with at most one roman-to-arabic
-   [front-matter](../glossary.md#front-matter) transition. A chapter that
-   restarts its numbering in a disjoint span keeps its own segment, which keeps
-   roman front matter and restarted numbering consistent.
+2. Detect the [printed ToC](../reference/glossary.md#printed-toc) pages in the first
+   `--pages` pages.
+
+   - **Main signals:** entry-like line density and an aligned number column.
+     [Dot leaders](../reference/glossary.md#dot-leader) are optional.
+   - **Continuation pages:** appended while they carry a `Contents` header or
+     continue the same page-number sequence. One
+     [roman-to-arabic page-number reset](../reference/glossary.md#roman-to-arabic-reset) is
+     allowed.
+   - **End of the run:** a continuation page that opens a body section, starts a
+     non-ToC list, or reads like an index (comma-separated multi-page lists or
+     alphabetical non-monotonic entries).
+   - **Rejected on the [scanned path](#scanned-books-and-ocr-text-layers):**
+     pages headed by a list of illustrations, plates, figures, tables, maps,
+     diagrams, an index, or errata, because those lists look like a ToC to a
+     density score.
+   - **Right-margin numbers on the scanned path:** accepted by
+     [longest increasing subsequence](../reference/glossary.md#lis) coverage of at least
+     0.85 with four points and one roman-to-arabic reset allowed. Tokens outside
+     that subsequence are masked as OCR misreads.
+
+3. Parse entries into a title, a [printed page](../reference/glossary.md#printed-page)
+   number, and a nesting level.
+
+   - **Joined lines:** multi-line entries are joined, and so are entries whose
+     number is on its own line.
+   - **Two-column pages:** a ToC page whose span geometry shows a vertical
+     whitespace river or two separated right-aligned number columns is split
+     into its left and right text streams, and the left column is parsed before
+     the right. Both halves must carry titles and page numbers, so a
+     single-column page whose right half is only the number column is never
+     split.
+   - **Scanned books:** a trailing page range such as `1-33` or `iv-viii` is kept
+     as one entry. The range start is the printed page, and the end is recorded.
+   - **Nesting levels:** the [global hierarchy pass](#global-hierarchy-pass)
+     below refines them.
+
+4. Map printed page numbers to physical pages.
+
+   - **Preferred source:** the PDF's [`/PageLabels`](../reference/glossary.md#page-label),
+     after a sampled check against margin numbers.
+   - **Ignored labels:** a trivial identity map contradicted by a consistent
+     non-zero shift, or labels contradicted by at least three sampled pages
+     while none confirm, are ignored with a warning.
+   - **Fallback:** the offset is inferred from pages whose header or footer
+     repeats the printed number.
+   - **Clustering:** offsets are clustered with a gap tolerance, which keeps a
+     missing margin number from splitting a long segment, and each
+     [segment](../reference/glossary.md#offset-segment) requires at least three supporting
+     pages.
+   - **Overlapping spans:** segments whose physical spans overlap must keep
+     printed numbers increasing, with at most one roman-to-arabic
+     [front-matter](../reference/glossary.md#front-matter) transition.
+   - **Restarted numbering:** a chapter that restarts its numbering in a
+     disjoint span keeps its own segment, which keeps roman front matter and
+     restarted numbering consistent.
+
 5. Extract heading candidates from `pdftohtml -xml` spans. Each candidate is
    scored from typographic and layout features.
 
-   - font size against the body size
-   - boldness
-   - a locally maximal size
-   - a numbering prefix
-   - a short standalone line
+   - **Font size:** against the body size.
+   - **Boldness:** whether the span uses a bold font.
+   - **Local maximum:** a locally maximal size.
+   - **Numbering prefix:** a leading number such as `1.2`.
+   - **Line shape:** a short standalone line.
 
 6. Reconcile each ToC entry with the best heading using normalized title
-   similarity (trigram [Dice](../glossary.md#dice)) plus page proximity. The
+   similarity (trigram [Dice](../reference/glossary.md#dice)) plus page proximity. The
    matched entry then enters the provenance-tiered confidence model in the next
    section.
 
@@ -192,18 +209,22 @@ lets repeated runs over the same books skip extraction entirely. The default loc
      and recovery requires every significant token.
    - **No duplicate:** No already kept entry duplicates it on the same page.
 
-   Merged multi-column rows, caption or environment labels, and metadata lines
-   are never recovered. Recovered entries are raised to at least 0.8 and
-   carry an `evidence.recovery` block naming the origin and reason. A recovered
-   structural container entry adopts the following sibling entries, so chapters
-   that the printed ToC lists beside a part are nested under it. Everything else
-   stays dropped exactly as before.
+   Recovery has these limits:
+
+   - **Never recovered:** merged multi-column rows, caption, or environment
+     labels, and metadata lines.
+   - **Recovered entries:** raised to at least 0.8 and given an
+     `evidence.recovery` block that names the origin and reason.
+   - **Container entries:** a recovered structural container adopts the following
+     sibling entries, so chapters that the printed ToC lists beside a part are
+     nested under it.
+   - **Everything else:** stays dropped exactly as before.
 
 ### Provenance-tiered confidence
 
-The [confidence](../glossary.md#confidence) is not one linear score across
+The [confidence](../reference/glossary.md#confidence) is not one linear score across
 every source. Entries are first partitioned into
-[provenance](../glossary.md#provenance) tiers, because their measured base
+[provenance](../reference/glossary.md#provenance) tiers, because their measured base
 rates differ by two orders of magnitude, and each tier is calibrated
 separately.
 
@@ -222,17 +243,17 @@ in coarse buckets. Reconciled entries use title similarity, snapped entries use
 offset residual and bracket status, and heading entries use numbered status and
 sequence run length. Each bucket carries an empirical precision estimate
 shrunk toward the tier prior, fitted with five-fold book-grouped
-[cross-validation](../glossary.md#cross-validation) on the
-[dev split](../glossary.md#dev-split). No global regression is fitted.
+[cross-validation](../reference/glossary.md#cross-validation) on the
+[dev split](../reference/glossary.md#dev-split). No global regression is fitted.
 
-[`level_confidence`](../glossary.md#level-confidence) is high for explicit
+[`level_confidence`](../reference/glossary.md#level-confidence) is high for explicit
 numbering or a global ToC skeleton, medium for an indent or font tier, and low
 for a fallback or a level clamped by `--max-depth`.
 
 ### Global hierarchy pass
 
 The parser assigns levels one line at a time. When the parsed ToC has a global
-[skeleton](../glossary.md#skeleton), a second pass maps each entry signature to
+[skeleton](../reference/glossary.md#skeleton), a second pass maps each entry signature to
 one depth and repairs the sequence.
 
 **Signature.** Each entry is reduced to five signals:
@@ -254,7 +275,7 @@ levels when that majority is strong (at least five members and 90 percent
 agreement) and keeps the per-entry level otherwise. A dotted `Section n.m`
 label is always at least second level.
 
-**[Sentinels](../glossary.md#sentinel).** `Preface`, `Introduction`,
+**[Sentinels](../reference/glossary.md#sentinel).** `Preface`, `Introduction`,
 `Appendix`, `Bibliography`, and `Index` at a document boundary are anchored to
 the top chapter level, so they never nest under the last subsection of the
 final chapter. A sentinel inside the body, such as an `Introduction` section
@@ -292,13 +313,13 @@ beneath its chapter only when all three locks are satisfied:
 Accepted headings are attached as children of their parent entry. They
 respect `--max-depth` and are skipped when the same number or the same title on
 the same page is already proposed. Induced entries carry the subtree-numbering
-[calibration bucket](../glossary.md#calibration-bucket) (`confidence` 0.972)
+[calibration bucket](../reference/glossary.md#calibration-bucket) (`confidence` 0.972)
 and an `evidence.subtree` block.
 
 ### Scanned books and OCR text layers
 
-Scanned books can carry an [OCR](../glossary.md#ocr)
-[text layer](../glossary.md#text-layer) whose spans have no usable typography,
+Scanned books can carry an [OCR](../reference/glossary.md#ocr)
+[text layer](../reference/glossary.md#text-layer) whose spans have no usable typography,
 such as one span per word with a different size, a single font family, or no
 bold runs at all. A PDF that yields no text spans from `pdftohtml` while
 `pdftotext` still sees text takes the same path. When the span typography is
@@ -316,7 +337,7 @@ behavior unchanged:
 - **Text-based heading candidates:** Headings are recognized from line text
   instead. The signals are chapter, part, or section labels and numbered
   prefixes such as `1.2`. Short standalone all-caps lines also count. Repeated
-  [running margins](../glossary.md#running-margin) (with their page number
+  [running margins](../reference/glossary.md#running-margin) (with their page number
   ignored), dotted ToC lines, and bare page numbers are excluded.
   Up to two following all-caps lines are joined, so a heading split over two
   or more lines stays whole. Joining stops at a standalone page number or at

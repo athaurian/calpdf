@@ -1,7 +1,7 @@
 # `link-refs`
 
 Turns textual cross-references in a PDF into internal
-[link annotations](../glossary.md#link-annotation). A reference such as
+[link annotations](../reference/glossary.md#link-annotation). A reference such as
 `page 42`, `chapter 3`, or `fig. 7` becomes clickable and jumps to the top of
 its target page. The command favors precision. It links a reference only when
 it can verify the target, and it drops anything ambiguous, counting each drop
@@ -18,7 +18,7 @@ calpdf link-refs book.pdf --dry-run
 calpdf link-refs book.pdf --in-place
 ```
 
-With `--in-place`, a re-run reads the current PDF and keeps `.bak` as a recovery copy. Pass `--from-backup` to read the [`.bak` baseline](../glossary.md#bak-baseline) instead. See [Backup behavior](../reference/backup-behavior.md) for the shared [in-place](../glossary.md#in-place-command) backup rules.
+With `--in-place`, a re-run reads the current PDF and keeps `.bak` as a recovery copy. Pass `--from-backup` to read the [`.bak` baseline](../reference/glossary.md#bak-baseline) instead. See [Backup behavior](../reference/backup-behavior.md) for the shared [in-place](../reference/glossary.md#in-place-command) backup rules.
 
 ## Requirements
 
@@ -34,17 +34,17 @@ With `--in-place`, a re-run reads the current PDF and keeps `.bak` as a recovery
   `table 2`.
 
 Bare numbers are never treated as references. Lines that are themselves
-headings or [running margins](../glossary.md#running-margin) are ignored, and the
-detected [printed ToC](../glossary.md#printed-toc) pages are skipped entirely,
+headings or [running margins](../reference/glossary.md#running-margin) are ignored, and the
+detected [printed ToC](../reference/glossary.md#printed-toc) pages are skipped entirely,
 which keeps a table of contents from turning into a page full of links.
 
 ## Mechanism
 
 1. Extract the text of every page with `pdftotext -layout`.
 2. Detect the printed ToC pages in the first `--pages` pages and skip them.
-3. Resolve [printed page numbers](../glossary.md#printed-page) with the same
-   [page mapping](../glossary.md#page-mapping) as [`enrich-toc`](enrich-toc.md).
-   - **Page label preference:** The PDF's [page labels](../glossary.md#page-label) (`/PageLabels`) are
+3. Resolve [printed page numbers](../reference/glossary.md#printed-page) with the same
+   [page mapping](../reference/glossary.md#page-mapping) as [`enrich-toc`](enrich-toc.md).
+   - **Page label preference:** The PDF's [page labels](../reference/glossary.md#page-label) (`/PageLabels`) are
      preferred, otherwise the offset is inferred from numbers repeated in page
      margins.
    - **Margin verification:** A margin-based mapping is accepted only when the target page carries the
@@ -54,7 +54,7 @@ which keeps a table of contents from turning into a page full of links.
      sampled page confirms while three or more sampled pages disagree, are
      treated as untrusted and fall back to per-target confirmation.
 4. Resolve chapter and section references against the PDF
-   [outline](../glossary.md#outline) first, then against heading candidates
+   [outline](../reference/glossary.md#outline) first, then against heading candidates
    detected in the text.
    - **Target-page confirmation:** The heading title must be found on the target page, matching wrapped and
      hyphenated lines.
@@ -79,7 +79,7 @@ which keeps a table of contents from turning into a page full of links.
    On rotated pages the displayed coordinates are converted back to unrotated
    PDF user space.
 7. Add one `/Link` annotation per reference, with a `/XYZ`
-   [destination](../glossary.md#destination) at the visible top of the target
+   [destination](../reference/glossary.md#destination) at the visible top of the target
    page.
 
 ## Options
@@ -93,7 +93,7 @@ which keeps a table of contents from turning into a page full of links.
 | `--dry-run`                   | off        | Report the links without writing a PDF                                                                          |
 | `-f`, `--format [json\|text]` | `json`     | `json` is machine-readable, `text` is a readable report                                                         |
 | `--max-links INTEGER`         | `500`      | Maximum number of link annotations to keep. Must not be negative, and `0` keeps none.                           |
-| `--pages INTEGER`             | `30`       | Leading-page window searched for ToC-like [front matter](../glossary.md#front-matter). Must be positive.        |
+| `--pages INTEGER`             | `30`       | Leading-page window searched for ToC-like [front matter](../reference/glossary.md#front-matter). Must be positive.        |
 | `--no-cache`                  | off        | Disable the extraction cache for page text and spans                                                            |
 | `--cache-dir PATH`            | user cache | Store extraction artifacts in `PATH` instead of the default (see [`enrich-toc` caching](enrich-toc.md#caching)) |
 | `--invalidate-signatures`     | off        | Write to a digitally signed PDF, invalidating its signatures                                                    |
@@ -144,7 +144,7 @@ kept link and every drop reason:
 ```
 
 `page` is the page the reference is on and `target` is the
-[physical page](../glossary.md#physical-page) it points to. `printed_page` is the
+[physical page](../reference/glossary.md#physical-page) it points to. `printed_page` is the
 reference number as printed (for example `2` for `chapter 2`). A page range
 such as `pp. 12-15` also carries `printed_page_end`. Page and caption links
 carry an `anchor` field with the printed page token or the caption line. The `resolution`

@@ -9,9 +9,9 @@ calpdf layout book.pdf --pages 7 --format text
 calpdf layout book.pdf --max-chars 0
 ```
 
-Math documents draw fraction bars, radical overbars, and table borders as vector rules, which text extraction cannot see. The report exposes those rules as lines, rectangles, and curves. Each record carries its box, line width, and stroke or fill flags. Character records carry the font and size of every glyph, so the plugin can reconstruct superscripts and subscripts from geometry.
+Math documents draw fraction bars, radical overbars, and table borders as vector rules, which text extraction cannot see. The report exposes those rules as lines, rectangles, and curves: each record carries its box, line width, and stroke or fill flags. Character records carry the font and size of every glyph, so the plugin can reconstruct superscripts and subscripts from geometry.
 
-Coordinates are PDF points with a top-left origin. The `y` axis grows downward from the top of the displayed page. Page width and height are the displayed size after rotation, and `rotation` records the clockwise page rotation.
+Coordinates are PDF points with a top-left origin, and the `y` axis grows downward from the top of the displayed page. Page width and height are the displayed size after rotation, and `rotation` records the clockwise page rotation.
 
 `--max-chars` caps character records. The `char_count` field is the real number of characters on the page and `chars_truncated` reports whether `chars` was cut. Table detection can be slow on large pages, so `--no-tables` skips it.
 
@@ -100,12 +100,7 @@ Text output prints one summary line per page plus each table's rows.
 
 ## Errors
 
-| Code          | Condition                                               |
-| :------------ | :------------------------------------------------------ |
-| `CALPDF-E001` | Input file missing                                      |
-| `CALPDF-E002` | Invalid page selection                                  |
-| `CALPDF-E003` | Unreadable or zero-page PDF                             |
-| `CALPDF-E004` | Encrypted input, decrypt it first with `qpdf --decrypt` |
+Codes are defined in [Errors](../reference/errors.md).
 
 A malformed page is skipped with a warning instead of failing the run.
 

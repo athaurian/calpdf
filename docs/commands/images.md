@@ -15,13 +15,13 @@ Extraction runs `pdfimages` once per contiguous page run. File names carry the r
 
 ## Options
 
-| Option                       | Default | Description                                              |
-| :--------------------------- | :------ | :------------------------------------------------------- |
-| `--pages TEXT`               | all     | Pages to inspect, such as `1,4-6` or `9-`                |
-| `--extract DIRECTORY`        | none    | Existing directory to write extracted images into        |
-| `--encoding [png\|jpeg\|native]` | `png` | Extraction encoding. `native` keeps the stored codec     |
-| `--prefix TEXT`              | `image` | File-name prefix for extracted images                     |
-| `-f`, `--format [json\|text]` | `json`  | Output format                                            |
+| Option                           | Default | Description                                          |
+| :------------------------------- | :------ | :--------------------------------------------------- |
+| `--pages TEXT`                   | all     | Pages to inspect, such as `1,4-6` or `9-`            |
+| `--extract DIRECTORY`            | none    | Existing directory to write extracted images into    |
+| `--encoding [png\|jpeg\|native]` | `png`   | Extraction encoding. `native` keeps the stored codec |
+| `--prefix TEXT`                  | `image` | File-name prefix for extracted images                |
+| `-f`, `--format [json\|text]`    | `json`  | Output format                                        |
 
 ## Output
 
@@ -76,6 +76,8 @@ Text output prints one line per image plus each written file.
 
 ## Errors
 
+Codes are defined in [Errors](../reference/errors.md).
+
 | Code          | Condition                                               |
 | :------------ | :------------------------------------------------------ |
 | `CALPDF-E001` | Input file missing                                      |
@@ -87,4 +89,4 @@ Text output prints one line per image plus each written file.
 
 ## Related
 
-[`layout`](layout.md) reports the placement box of each image, [`extract-cover`](extract-cover.md) pulls the largest image on one page, and [`render`](../reference/json-contracts.md) turns pages into images.
+[`layout`](layout.md) reports the placement box of each image, and [`extract-cover`](extract-cover.md) pulls the largest image on one page.

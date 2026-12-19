@@ -96,6 +96,8 @@ tool.
 
 ## Errors
 
+Codes are defined in [Errors](../reference/errors.md).
+
 | Code          | Condition                                               |
 | :------------ | :------------------------------------------------------ |
 | `CALPDF-E001` | Input file missing                                      |
