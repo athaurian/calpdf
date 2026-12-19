@@ -64,13 +64,14 @@ A format path that resolves outside the library root stops the scan with `LIBRAR
 
 ### Snapshot input
 
-`plan` reads embedded metadata captured at scan time as a signal. Older snapshots without captured metadata fall back to a live read after a sha256 check. Plan verifies the sha256 before any live PDF read for covers, outlines, or links.
+`plan` reads the snapshot data before it touches a live PDF:
 
-It checks document info first, then XMP fields. XMP elements match by local name, so the namespace prefix does not matter.
-
-`--formats` is output-only filtering, so every stored format is still read and hashed for the record hash, and only the stored format records are filtered.
-
-The snapshot is pinned by a hash of the database and every book record. A manifest keeps that hash, so a later library change makes `apply` refuse with `LIBRARY_MANIFEST_STALE`. After a verified write, `apply` re-pins the manifest itself, as step 10 in [Apply](#apply) describes.
+| Aspect       | Behavior                                                                                                                                                                                                                                                                                |
+| :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata     | `plan` uses embedded metadata captured at scan time as a signal. Older snapshots without it fall back to a live read after a sha256 check, which runs before any live PDF read for covers, outlines, or links.                                                                          |
+| Field order  | Document info is checked first, then XMP fields. XMP elements match by local name, so the namespace prefix does not matter.                                                                                                                                                             |
+| `--formats`  | Output-only filtering. Every stored format is still read and hashed for the record hash, and only the stored format records are filtered.                                                                                                                                               |
+| Manifest pin | The snapshot is pinned by a hash of the database and every book record. A manifest keeps that hash, so a later library change makes `apply` refuse with `LIBRARY_MANIFEST_STALE`. After a verified write, `apply` re-pins the manifest itself, as step 10 in [Apply](#apply) describes. |
 
 ### Policy
 

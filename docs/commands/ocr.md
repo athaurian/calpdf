@@ -39,14 +39,14 @@ calpdf ocr scanned-book.pdf --in-place
 
 ## Requirements
 
-| Tool        | Purpose                                                                                |
-| :---------- | :------------------------------------------------------------------------------------- |
-| `ocrmypdf`  | Text-layer creation, page preprocessing and OCR orchestration                          |
+| Tool        | Purpose                                                                                          |
+| :---------- | :----------------------------------------------------------------------------------------------- |
+| `ocrmypdf`  | Text-layer creation, page preprocessing and OCR orchestration                                    |
 | `tesseract` | Recognition engine, with the [language data](../reference/glossary.md#language-data) you request |
-| `pdftotext` | Per-page text extraction from the input and the OCRed PDF                              |
-| `gs`        | Optional. Ghostscript is used for rasterization when available                         |
-| `unpaper`   | Optional. Required by `--clean`                                                        |
-| `pdftoppm`  | Optional. Required by `--ocr-images`, `--deskew`, `--bbox`, and `--layout-aware`       |
+| `pdftotext` | Per-page text extraction from the input and the OCRed PDF                                        |
+| `gs`        | Optional. Ghostscript is used for rasterization when available                                   |
+| `unpaper`   | Optional. Required by `--clean`                                                                  |
+| `pdftoppm`  | Optional. Required by `--ocr-images`, `--deskew`, `--bbox`, and `--layout-aware`                 |
 
 The command reports the missing tool by name instead of failing obscurely.
 Requested languages are checked against `tesseract --list-langs`, and the error
@@ -82,9 +82,11 @@ after rotation. `--pages` must select exactly one page, so `--bbox` without
 `--pages` is rejected on a multi-page document.
 
 The region is rendered with `pdftoppm` at `--dpi` and passed to Tesseract with
-`--lang`, `--psm`, and `--oem`, the same options used for `--ocr-images`. A bbox
-that extends past the page is clamped with a warning, while one that does not
-intersect the page is rejected with `CALPDF-E002`.
+`--lang`, `--psm`, and `--oem`, the same options used for `--ocr-images`. The
+bbox is checked against the page:
+
+- A bbox that extends past the page is clamped, with a warning.
+- A bbox that does not intersect the page is rejected with `CALPDF-E002`.
 
 Region mode is text-only, so it refuses `--pdf-output` and `--in-place` with
 `CALPDF-E002` and bypasses the `ocrmypdf` pipeline. The OCR mode and the page
@@ -95,22 +97,29 @@ selected page and the requested bbox echoed as `bbox`.
 ## Layout-aware OCR
 
 `--layout-aware` OCRs a page region by region instead of as one image. The
-page is rendered once, Tesseract's TSV output supplies the text-line boxes,
-and `pdfplumber` supplies the detected tables. Lines inside a table are
-dropped, the remaining lines are grouped into blocks with recursive XY cuts,
-and the blocks and tables are ordered together with the same algorithm. Each
-block and table cell is then OCRed from its own crop, so a two-column page is
-read column by column and a table is read row by row instead of being
-interleaved.
+page is rendered once, and each region is then recognized in this order:
+
+1. Tesseract's TSV output supplies the text-line boxes, and `pdfplumber`
+   supplies the detected tables.
+2. Lines inside a table are dropped, and recursive XY cuts group the remaining
+   lines into blocks.
+3. Blocks and tables are ordered together with the same algorithm.
+4. Each block and table cell is OCRed from its own crop.
+
+Because each region is recognized from its own crop, a two-column page is read
+column by column and a table is read row by row instead of being interleaved.
 
 A vertical cut separates columns and a horizontal cut separates stacked bands.
 The algorithm cuts at the widest gap, and a vertical cut takes precedence on
 ties so a column gutter is preferred.
 
-Table rows join their cells with a pipe surrounded by spaces, and single-line
-blocks use page segmentation mode 7 while multi-line blocks use mode 6. `--psm`
-sets the mode for the first full-page pass, and both `--psm` and `--oem` apply
-to every Tesseract call.
+Table rows join their cells with a pipe surrounded by spaces. The engine call
+is tuned per block:
+
+- Single-line blocks use page segmentation mode 7, while multi-line blocks use
+  mode 6.
+- `--psm` sets the mode for the first full-page pass.
+- Both `--psm` and `--oem` apply to every Tesseract call.
 
 Layout-aware OCR is text-only and refuses `--pdf-output`, `--in-place`,
 `--bbox`, and `--ocr-images` with `CALPDF-E002`. Table detection reads the
