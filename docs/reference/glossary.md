@@ -81,9 +81,23 @@ calpdf page that covers the term in context.
 | <a id="error-code"></a>error code             | A stable `CALPDF-Exxx` identifier in an error envelope, such as `CALPDF-E002`.                                                                                                                                                                                                                           | [Errors](errors.md)                   |
 | <a id="bak-baseline"></a>`.bak` baseline      | The backup file that `--from-backup` reads in `replace-cover`, `set-cover`, `optimize`, and `link-refs`, so an experiment starts from the unmodified original.                                                                                                                                           | [Backup behavior](backup-behavior.md) |
 
+## calpdf workflow terms
+
+| Term | Meaning | Reference |
+| :--- | :--- | :--- |
+| <a id="ledger"></a>ledger | In `cascade`, an append-only JSON Lines record of completed stages, appended under a lock. It records what has finished, while the cache stores the outputs, so `--resume` can continue an interrupted run. | [cascade](../commands/cascade.md) |
+| <a id="manifest"></a>manifest | In `library`, the planned findings for a snapshot. It carries the hash that `apply` re-checks before writing and re-pins after a verified write. | [library](../commands/library.md) |
+| <a id="snapshot"></a>snapshot | In `library`, the read-only capture of a Calibre library that `scan` writes: one record per book with metadata, formats, hashes, and outline statistics. | [library](../commands/library.md) |
+| <a id="manifest-pin"></a>manifest pin | The hash in a library manifest that ties it to the snapshot it was planned from. | [library](../commands/library.md#apply) |
+| <a id="routing-tier"></a>routing tier | The ceiling on the stages a `cascade` run may use: `local`, `balanced`, or `cloud`. | [cascade](../commands/cascade.md) |
+| <a id="correction-workdir"></a>correction workdir | The `.calpdf/<stem>/` directory beside a PDF that contains its correction history: the base extraction, the current document, the patch and event logs, and the chain snapshot. | [Corrections](../commands/corrections.md) |
+| <a id="patch"></a>patch | An immutable JSON record of typed operations with exact before and after values. Applying one produces a new document state. | [Corrections](../commands/corrections.md) |
+| <a id="patch-chain"></a>patch chain | The ordered history of applied patches and status events, rebuilt from the logs and snapshotted in `chain.json`. | [Corrections](../commands/corrections.md) |
+| <a id="staging-directory"></a>staging directory | The temporary directory where `split-pages` writes every part before renaming it into place. | [Page commands](../commands/pages.md#split-pages) |
+
 ## Calibre
 
 | Term                                        | Meaning                                                                        | Reference                                       |
 | :------------------------------------------ | :----------------------------------------------------------------------------- | :---------------------------------------------- |
 | <a id="calibre"></a>Calibre                 | A free ebook manager for organizing a book collection.                         | [calibre-ebook.com](https://calibre-ebook.com/) |
-| <a id="calibre-library"></a>Calibre library | A folder Calibre manages, containing `metadata.db` and one subfolder per book. | [Calibre plugin](../calibre.md)                    |
+| <a id="calibre-library"></a>Calibre library | A directory Calibre manages, containing `metadata.db` and one subdirectory per book. | [Calibre plugin](../calibre.md)                    |
