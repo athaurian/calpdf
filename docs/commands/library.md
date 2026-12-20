@@ -2,7 +2,7 @@
 
 Reconciles a Calibre library so every book gets complete metadata, a real cover, and a structured table of contents that matches the PDF.
 
-This page assumes you already have a Calibre library. A Calibre library is a folder Calibre manages, containing `metadata.db` and one subfolder per book. If you are new to Calibre, start with the [Calibre plugin](../calibre.md) page.
+This page assumes you already have a Calibre library. A Calibre library is a directory Calibre manages, containing `metadata.db` and one subdirectory per book. If you are new to Calibre, start with the [Calibre plugin](../calibre.md) page.
 
 The library is the authority for curated metadata. A non-empty Calibre field is never overwritten by the PDF's embedded metadata.
 
