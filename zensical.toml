@@ -28,6 +28,10 @@ nav = [
   { "Guides" = [
       { "Installation" = "installation.md" },
       { "Calibre plugin" = "calibre.md" },
+      { "Workflows" = "workflows.md" },
+    ] },
+  { "Concepts" = [
+      { "Concepts" = "concepts/how-calpdf-works.md" },
     ] },
   { "Commands" = [
       { "Inspect" = [
