@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Generate the benchmark chart in CONTRIBUTING.md with matplotlib.
 
-The SVG is written inline between the `benchmarks:start` and `benchmarks:end`
-markers. Colors are emitted as CSS variables so the chart follows the site's
-light and dark schemes, and text stays as text (Geist is loaded by the site).
+The SVG is written to `docs/assets/benchmark.svg` and referenced as an image
+between the `benchmarks:start` and `benchmarks:end` markers. GitHub sanitizes
+inline SVG in Markdown, while an SVG file referenced as an image renders. Colors
+stay literal and the chart carries its own background so it reads in both
+GitHub themes.
 
 Run with:
     uv run --with matplotlib --with fonttools --with brotli \
@@ -26,6 +28,7 @@ from matplotlib.patches import Patch  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = REPO / "CONTRIBUTING.md"
+ASSET = REPO / "docs" / "assets" / "benchmark.svg"
 FONT = REPO / "docs" / "fonts" / "geist-variable.woff2"
 
 START = "<!-- benchmarks:start -->"
@@ -47,20 +50,12 @@ LINKS = {
 # 43.61%, quoted in the caption.
 BASELINE = {"value": 0.5959, "label": "ICDAR 2013 winner, title F1"}
 
-# Light-scheme colors, replaced by CSS variables in the output.
 COLORS = {
     "precision": "#005b92",
     "recall": "#725200",
     "f1": "#376200",
     "muted": "#676767",
     "grid": "#d9d9d9",
-}
-CSS_TOKENS = {
-    COLORS["precision"]: "var(--bench-precision)",
-    COLORS["recall"]: "var(--bench-recall)",
-    COLORS["f1"]: "var(--bench-f1)",
-    COLORS["muted"]: "var(--bench-muted)",
-    COLORS["grid"]: "var(--bench-grid)",
 }
 
 
@@ -233,8 +228,17 @@ def build(font_family: str) -> str:
     svg = re.sub(r"<metadata>.*?</metadata>\s*", "", svg, flags=re.S)
     svg = re.sub(r"<!--.*?-->\s*", "", svg, flags=re.S)
     svg = simplify_styles(svg)
-    for hex_color, token in CSS_TOKENS.items():
-        svg = svg.replace(hex_color, token)
+    svg = svg.replace(
+        "<svg ",
+        '<svg font-family="Helvetica, Arial, sans-serif" ',
+        1,
+    )
+    svg = re.sub(
+        r"(<svg[^>]*>)",
+        r'\1\n<rect width="100%" height="100%" fill="#ffffff"/>',
+        svg,
+        count=1,
+    )
     return svg.strip()
 
 
@@ -252,8 +256,12 @@ def replace_block(document: str, figure: str) -> str:
         "internal cross-reference link detection, and the nearest published "
         "work reports on footnotes and figure captions instead.</p>"
     )
+    image = (
+        '<img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC '
+        'enrichment and link-refs, with the ICDAR 2013 winner baseline.">'
+    )
     block = (
-        f'{START}\n<div class="benchmark-figure">\n{figure}\n{caption}\n</div>\n{END}'
+        f'{START}\n<div class="benchmark-figure">\n{image}\n{caption}\n</div>\n{END}'
     )
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     if not pattern.search(document):
@@ -263,9 +271,12 @@ def replace_block(document: str, figure: str) -> str:
 
 def main() -> int:
     family = load_geist()
+    svg = build(family)
+    ASSET.parent.mkdir(parents=True, exist_ok=True)
+    ASSET.write_text(svg + "\n", encoding="utf-8")
     document = DOC.read_text(encoding="utf-8")
-    DOC.write_text(replace_block(document, build(family)), encoding="utf-8")
-    print(f"chart written into {DOC} using {family}")
+    DOC.write_text(replace_block(document, svg), encoding="utf-8")
+    print(f"chart written to {ASSET} and into {DOC} using {family}")
     return 0
 
 
