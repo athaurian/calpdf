@@ -254,9 +254,7 @@ def build(font_family: str) -> str:
             f'viewBox="-{pad} -{pad} {width + 2 * pad:.1f} {height + 2 * pad:.1f}"',
         )
         svg = svg.replace(f'width="{width}pt"', f'width="{width + 2 * pad:.1f}pt"')
-        svg = svg.replace(
-            f'height="{height}pt"', f'height="{height + 2 * pad:.1f}pt"'
-        )
+        svg = svg.replace(f'height="{height}pt"', f'height="{height + 2 * pad:.1f}pt"')
     return svg.strip()
 
 
@@ -276,15 +274,15 @@ def replace_block(document: str) -> str:
     )
     picture = (
         '<p align="center">\n'
-        '  <picture>\n'
+        "  <picture>\n"
         '    <source media="(prefers-color-scheme: dark)" '
         'srcset="docs/assets/benchmark-dark.svg">\n'
         '    <img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC '
         'enrichment and link-refs, with the ICDAR 2013 winner baseline.">\n'
-        '  </picture>\n'
-        '</p>'
+        "  </picture>\n"
+        "</p>"
     )
-    block = f'{START}\n{picture}\n{caption}\n{END}'
+    block = f"{START}\n{picture}\n{caption}\n{END}"
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     if not pattern.search(document):
         raise SystemExit(f"markers not found in {DOC}")
