@@ -55,10 +55,13 @@ uv run --with matplotlib --with fonttools --with brotli tools/make-benchmark-cha
 ```
 
 <!-- benchmarks:start -->
-<div class="benchmark-figure">
-<img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC enrichment and link-refs, with the ICDAR 2013 winner baseline.">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
+    <img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC enrichment and link-refs, with the ICDAR 2013 winner baseline.">
+  </picture>
+</p>
 <p class="benchmark-caption">Title-level precision, recall, and F1 for ToC enrichment on the Calibre library and the full ICDAR 2013 Book Structure Extraction set, and precision and recall for link-refs on the arXiv sample, and precision on the book audit. The dashed line is the ICDAR 2013 competition winner's title F1 (59.6%), for context only, since it uses a different title matcher and per-book macro-averaging. Its complete-entry F1, which also requires correct depth and page, is 43.6%. No public baseline exists for internal cross-reference link detection, and the nearest published work reports on footnotes and figure captions instead.</p>
-</div>
 <!-- benchmarks:end -->
 
 ## Measuring extraction quality (WER and CER)

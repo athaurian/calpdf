@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Generate the benchmark chart in CONTRIBUTING.md with matplotlib.
 
-The SVG is written to `docs/assets/benchmark.svg` and referenced as an image
-between the `benchmarks:start` and `benchmarks:end` markers. GitHub sanitizes
-inline SVG in Markdown, while an SVG file referenced as an image renders. Colors
-stay literal and the chart carries its own background so it reads in both
-GitHub themes.
+Two SVGs are written, `docs/assets/benchmark.svg` for light mode and
+`docs/assets/benchmark-dark.svg` for dark mode, and CONTRIBUTING references them
+through a `<picture>` element between the `benchmarks:start` and
+`benchmarks:end` markers. GitHub sanitizes inline SVG in Markdown, while an SVG
+file referenced as an image renders. The background stays transparent and the
+palette follows GitHub's own colors, so the chart sits on the page instead of
+in a white box.
 
 Run with:
     uv run --with matplotlib --with fonttools --with brotli \
@@ -29,6 +31,7 @@ from matplotlib.patches import Patch  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 DOC = REPO / "CONTRIBUTING.md"
 ASSET = REPO / "docs" / "assets" / "benchmark.svg"
+DARK_ASSET = REPO / "docs" / "assets" / "benchmark-dark.svg"
 FONT = REPO / "docs" / "fonts" / "geist-variable.woff2"
 
 START = "<!-- benchmarks:start -->"
@@ -51,11 +54,19 @@ LINKS = {
 BASELINE = {"value": 0.5959, "label": "ICDAR 2013 winner, title F1"}
 
 COLORS = {
-    "precision": "#005b92",
-    "recall": "#725200",
-    "f1": "#376200",
-    "muted": "#676767",
-    "grid": "#d9d9d9",
+    "precision": "#0969da",
+    "recall": "#9a6700",
+    "f1": "#1a7f37",
+    "muted": "#656d76",
+    "grid": "#d8dee4",
+}
+# GitHub's dark palette, swapped in for the dark-mode file.
+DARK_COLORS = {
+    "#0969da": "#58a6ff",
+    "#9a6700": "#d29922",
+    "#1a7f37": "#3fb950",
+    "#656d76": "#8b949e",
+    "#d8dee4": "#30363d",
 }
 
 
@@ -233,16 +244,23 @@ def build(font_family: str) -> str:
         '<svg font-family="Helvetica, Arial, sans-serif" ',
         1,
     )
-    svg = re.sub(
-        r"(<svg[^>]*>)",
-        r'\1\n<rect width="100%" height="100%" fill="#ffffff"/>',
-        svg,
-        count=1,
-    )
+    # Transparent background, with padding for breathing room on the page.
+    match = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
+    if match:
+        width, height = (float(value) for value in match.groups())
+        pad = 8
+        svg = svg.replace(
+            match.group(0),
+            f'viewBox="-{pad} -{pad} {width + 2 * pad:.1f} {height + 2 * pad:.1f}"',
+        )
+        svg = svg.replace(f'width="{width}pt"', f'width="{width + 2 * pad:.1f}pt"')
+        svg = svg.replace(
+            f'height="{height}pt"', f'height="{height + 2 * pad:.1f}pt"'
+        )
     return svg.strip()
 
 
-def replace_block(document: str, figure: str) -> str:
+def replace_block(document: str) -> str:
     caption = (
         '<p class="benchmark-caption">Title-level precision, recall, and F1 for '
         "ToC enrichment on the Calibre library and the full ICDAR 2013 Book "
@@ -256,13 +274,17 @@ def replace_block(document: str, figure: str) -> str:
         "internal cross-reference link detection, and the nearest published "
         "work reports on footnotes and figure captions instead.</p>"
     )
-    image = (
-        '<img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC '
-        'enrichment and link-refs, with the ICDAR 2013 winner baseline.">'
+    picture = (
+        '<p align="center">\n'
+        '  <picture>\n'
+        '    <source media="(prefers-color-scheme: dark)" '
+        'srcset="docs/assets/benchmark-dark.svg">\n'
+        '    <img src="docs/assets/benchmark.svg" alt="Benchmark chart for ToC '
+        'enrichment and link-refs, with the ICDAR 2013 winner baseline.">\n'
+        '  </picture>\n'
+        '</p>'
     )
-    block = (
-        f'{START}\n<div class="benchmark-figure">\n{image}\n{caption}\n</div>\n{END}'
-    )
+    block = f'{START}\n{picture}\n{caption}\n{END}'
     pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
     if not pattern.search(document):
         raise SystemExit(f"markers not found in {DOC}")
@@ -274,9 +296,13 @@ def main() -> int:
     svg = build(family)
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     ASSET.write_text(svg + "\n", encoding="utf-8")
+    dark = svg
+    for light_color, dark_color in DARK_COLORS.items():
+        dark = dark.replace(light_color, dark_color)
+    DARK_ASSET.write_text(dark + "\n", encoding="utf-8")
     document = DOC.read_text(encoding="utf-8")
-    DOC.write_text(replace_block(document, svg), encoding="utf-8")
-    print(f"chart written to {ASSET} and into {DOC} using {family}")
+    DOC.write_text(replace_block(document), encoding="utf-8")
+    print(f"charts written to {ASSET} and {DARK_ASSET}, block into {DOC}")
     return 0
 
 
