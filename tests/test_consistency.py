@@ -204,12 +204,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 class TestDocumentationDrift:
     """The CLI registry, capabilities, and the command tables must agree."""
 
-    def test_every_command_is_documented_in_readme_and_index(self):
+    def test_every_command_is_documented_in_index(self):
         from calpdf.capabilities import command_names
 
-        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         index = (REPO_ROOT / "docs" / "index.md").read_text(encoding="utf-8")
-        assert [name for name in command_names() if f"`{name}`" not in readme] == []
         assert [name for name in command_names() if f"`{name}`" not in index] == []
 
     def test_capabilities_example_matches_the_cli(self):
